@@ -1,0 +1,26 @@
+{
+  "name": "ASET PPM BKI - Sistem Inventaris QR",
+  "short_name": "ASET PPM BKI",
+  "description": "Manajemen Aset, Scan QR, dan Stock Opname PPM Bina Khoirul Insan Semarang",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f8f9fc",
+  "theme_color": "#22337d",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "/uploads/logo_ppm.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/uploads/logo_ppm.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

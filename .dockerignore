@@ -1,0 +1,14 @@
+node_modules
+.git
+archive
+data
+*.xlsx
+*.docx
+*.pdf
+*.rar
+*.zip
+Note Web Inventaris.txt
+HANDOFF_LOKAL.md
+uploads/inv_*
+uploads/tpl_*
+uploads/img_*

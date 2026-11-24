@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Inventaris QR Code - PPM BKI</title>
+    <meta name="theme-color" content="#22337d">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" type="image/png" href="/uploads/logo_ppm.png">
+    <link rel="apple-touch-icon" href="/uploads/logo_ppm.png">
+    <!--OG_META-->
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/vendor/fonts/sticker-fonts.css">
+    <script src="/vendor/html5-qrcode.min.js"></script>
+    <script src="/vendor/chart.umd.min.js"></script>
+    <script src="/vendor/sweetalert2.all.min.js"></script>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+    <div id="initialLoader" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #ffffff; z-index: 9999; display: flex; align-items: center; justify-content: center; flex-direction: column;">
+        <div style="width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #4361ee; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+        <p style="margin-top: 15px; font-family: 'Inter', sans-serif; color: #4361ee; font-weight: 600; font-size: 14px;">Memuat Sistem...</p>
+    </div>
+
+    <div class="toast-container" id="toastContainer" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <div class="login-container" id="loginPage" style="display: none;">
+        <picture class="login-bg-picture">
+            <source media="(max-aspect-ratio: 4/5)" srcset="/uploads/depan_ppm.jpeg">
+            <img src="/uploads/depan_ppm_landscape.jpg" alt="Gedung PPM Bina Khoirul Insan Semarang" width="1024" height="576" fetchpriority="high" class="login-bg-img">
+        </picture>
+        <div class="login-bg-overlay" aria-hidden="true"></div>
+        <div class="login-box">
+            <div class="login-header">
+                <div class="logo-wrapper">
+                    <img src="/uploads/logo_ppm.png" alt="Logo PPM Bina Khoirul Insan" width="400" height="400">
+                </div>
+                <h1>ASET PPM BKI</h1>
+                <p>PPM Bina Khoirul Insan Semarang</p>
+            </div>
+
+            <div class="login-form-container">
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label for="username">Username</label>
+                        <div class="input-wrapper">
+                            <input type="text" class="form-control" id="username" placeholder="Masukkan username" autocomplete="username" required>
+                            <i class="fas fa-user" aria-hidden="true"></i>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Password</label>
+                        <div class="input-wrapper">
+                            <input type="password" class="form-control" id="password" placeholder="Masukkan password" autocomplete="current-password" required>
+                            <i class="fas fa-lock" aria-hidden="true"></i>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn-login">
+                        <span>MASUK SISTEM</span>
+                    </button>
+                </form>
+            </div>
+
+            <div class="login-footer">
+                &copy; 2026 Sistem Inventaris QR - PPM BKI
+            </div>
+        </div>
+    </div>
+
+    <div class="app-container" id="appContainer">
+        
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-brand"><img src="/uploads/logo_ppm.png" alt="Logo PPM" width="32" height="32" style="width:32px; height:32px; border-radius:8px; background:#fff; padding:2px; object-fit:contain; flex-shrink:0;"><span>ASET PPM BKI</span></div>
+                <button type="button" class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Perkecil sidebar"><i class="fas fa-bars" aria-hidden="true"></i></button>
+                <button type="button" class="sidebar-close-mobile" onclick="closeMobileSidebar()" aria-label="Tutup menu"><i class="fas fa-times" aria-hidden="true"></i></button>
+            </div>
+            
+            <nav class="sidebar-menu" aria-label="Menu utama">
+                <button type="button" class="menu-item active" aria-current="page" onclick="showPage('dashboard')"><i class="fas fa-home" aria-hidden="true"></i><span>Dashboard</span></button>
+                <button type="button" class="menu-item" onclick="showPage('inventaris')"><i class="fas fa-boxes" aria-hidden="true"></i><span>Inventaris</span></button>
+                <button type="button" class="menu-item" onclick="showPage('scan')"><i class="fas fa-qrcode" aria-hidden="true"></i><span>Scan QR</span></button>
+                <button type="button" class="menu-item" onclick="showPage('laporan')" id="menuLaporan"><i class="fas fa-file-alt" aria-hidden="true"></i><span>Laporan</span></button>
+                <button type="button" class="menu-item" onclick="showPage('users')" id="menuUsers"><i class="fas fa-users" aria-hidden="true"></i><span>Pengguna</span></button>
+                <button type="button" class="menu-item" onclick="showPage('template')" id="menuTemplate" style="display:none;"><i class="fas fa-id-card" aria-hidden="true"></i><span>Template QR</span></button>
+                <button type="button" class="menu-item" onclick="showPage('config')" id="menuConfig" style="display:none;"><i class="fas fa-cogs" aria-hidden="true"></i><span>Konfigurasi</span></button>
+                <button type="button" class="menu-item" onclick="logoutUser()"><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span>Logout</span></button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="user-avatar" id="userAvatar">U</div>
+                    <div class="user-details">
+                        <div class="user-name" id="userName">User</div>
+                        <div class="user-role" id="userRole">Role</div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+        <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar()" aria-hidden="true"></div>
+
+        <main class="main-content">
+            <div class="topbar">
+                <button type="button" class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Buka menu">
+                    <i class="fas fa-bars" aria-hidden="true"></i>
+                </button>
+                <img src="/uploads/logo_ppm.png" alt="" width="28" height="28" class="topbar-mobile-logo">
+                <h1 class="page-title" id="pageTitle">Dashboard</h1>
+                <div class="topbar-tools">
+                    <div id="topbarSyncTools" style="display:none; align-items:center; gap:6px;">
+                        <span class="topbar-sync-pill" id="topbarSyncPill" title="Status sinkronisasi Google Sheets">
+                            <span class="sync-dot" aria-hidden="true"></span>
+                            <span id="topbarSyncText">Sync aktif</span>
+                        </span>
+                        <button type="button" class="topbar-tool-btn" id="btnQuickSyncNow" onclick="triggerQuickSyncNow()" aria-label="Sinkronkan Google Sheets sekarang" title="Sinkronkan Web dan Google Sheets databse sekarang">
+                            <i class="fas fa-sync-alt" aria-hidden="true"></i> <span>Sync</span>
+                        </button>
+                        <a class="topbar-tool-btn" id="btnOpenSheetDb" href="#" target="_blank" rel="noopener noreferrer" aria-label="Buka Google Sheets databse" title="Buka Google Sheets databse" style="display:none;">
+                            <i class="fas fa-table" aria-hidden="true"></i> <span>Sheet</span>
+                        </a>
+                    </div>
+                    <button type="button" class="topbar-tool-btn is-primary" id="btnInstallPwa" onclick="promptInstallPwa()" style="display:none;" aria-label="Install aplikasi ke layar utama" title="Install ASET PPM BKI ke layar utama">
+                        <i class="fas fa-download" aria-hidden="true"></i> <span>Install App</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="content-area">
+                
+                <div id="dashboardPage" class="page-content">
+                    <div class="stats-grid">
+                        <button type="button" class="stat-card stat-card-btn" onclick="openInventarisWithKondisi('all')">
+                            <div class="stat-body">
+                                <div class="stat-info">
+                                    <span class="stat-title">Total Unit Barang</span>
+                                    <h3 class="stat-value" id="totalBarang">0</h3>
+                                    <span class="stat-desc text-primary" id="descTotal"><i class="fas fa-boxes" aria-hidden="true"></i> 0 Jenis Aset Terdaftar</span>
+                                </div>
+                                <div class="stat-icon-wrapper bg-gradient-primary"><i class="fas fa-box" aria-hidden="true"></i></div>
+                            </div>
+                            <div class="stat-progress-track"><div class="stat-progress-fill bg-gradient-primary" id="progressTotal" style="width: 0%"></div></div>
+                        </button>
+
+                        <button type="button" class="stat-card stat-card-btn" onclick="openInventarisWithKondisi('Baik')">
+                            <div class="stat-body">
+                                <div class="stat-info">
+                                    <span class="stat-title">Kondisi Baik</span>
+                                    <h3 class="stat-value" id="barangBaik">0</h3>
+                                    <span class="stat-desc text-success" id="descBaik"><i class="fas fa-check" aria-hidden="true"></i> Layak Pakai (0%)</span>
+                                </div>
+                                <div class="stat-icon-wrapper bg-gradient-success"><i class="fas fa-check-circle" aria-hidden="true"></i></div>
+                            </div>
+                            <div class="stat-progress-track"><div class="stat-progress-fill bg-gradient-success" id="progressBaik" style="width: 0%"></div></div>
+                        </button>
+
+                        <button type="button" class="stat-card stat-card-btn" onclick="openInventarisWithKondisi('Rusak')">
+                            <div class="stat-body">
+                                <div class="stat-info">
+                                    <span class="stat-title">Barang Rusak</span>
+                                    <h3 class="stat-value" id="barangRusak">0</h3>
+                                    <span class="stat-desc text-warning" id="descRusak"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> Perlu Tindakan (0%)</span>
+                                </div>
+                                <div class="stat-icon-wrapper bg-gradient-warning"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i></div>
+                            </div>
+                            <div class="stat-progress-track"><div class="stat-progress-fill bg-gradient-warning" id="progressRusak" style="width: 0%"></div></div>
+                        </button>
+
+                        <button type="button" class="stat-card stat-card-btn" onclick="openInventarisWithKondisi('Hilang')">
+                            <div class="stat-body">
+                                <div class="stat-info">
+                                    <span class="stat-title">Barang Hilang</span>
+                                    <h3 class="stat-value" id="barangHilang">0</h3>
+                                    <span class="stat-desc text-danger" id="descHilang"><i class="fas fa-search" aria-hidden="true"></i> Dalam Pencarian (0%)</span>
+                                </div>
+                                <div class="stat-icon-wrapper bg-gradient-danger"><i class="fas fa-question" aria-hidden="true"></i></div>
+                            </div>
+                            <div class="stat-progress-track"><div class="stat-progress-fill bg-gradient-danger" id="progressHilang" style="width: 0%"></div></div>
+                        </button>
+                    </div>
+
+                    <div class="charts-grid">
+                        <div class="chart-section">
+                            <div style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                                <h3 style="font-size: 17px; font-weight: 700; color: var(--dark);">Distribusi Aset per Kategori &amp; Lokasi</h3>
+                                <div style="display: flex; gap: 8px;">
+                                    <select id="chartGroupMode" onchange="updateChartFromFilter()" style="padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 12px; background: #f8f9fa;">
+                                        <option value="kategori">Per Kategori</option>
+                                        <option value="lokasi">Top 8 Lokasi / Divisi</option>
+                                    </select>
+                                    <select id="chartFilter" onchange="updateChartFromFilter()" style="padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 12px; background: #f8f9fa;">
+                                        <option value="all">Semua Waktu</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div style="position: relative; height: 290px; width: 100%;">
+                                <canvas id="categoryChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="chart-section">
+                            <div style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+                                <h3 style="font-size: 17px; font-weight: 700; color: var(--dark);">Proporsi Kondisi Barang</h3>
+                            </div>
+                            <div style="position: relative; height: 290px; width: 100%;">
+                                <canvas id="inventoryChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="inventarisPage" class="page-content hidden">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2 class="table-title" id="inventarisTableTitle">Data Inventaris</h2>
+                            <div class="table-actions">
+                                <button class="btn btn-secondary btn-sm" type="button" onclick="printMassQRCodes()" title="Cetak stiker QR untuk data yang tampil/terfilter">
+                                    <i class="fas fa-print"></i> Cetak Label QR
+                                </button>
+                                <button class="btn btn-secondary btn-sm" type="button" onclick="exportInventarisCSV()" title="Unduh data ke format CSV">
+                                    <i class="fas fa-file-csv"></i> Export CSV
+                                </button>
+                                <button class="btn btn-secondary btn-sm" type="button" onclick="exportInventarisXLSX()" title="Unduh data ke format Excel (.xlsx)">
+                                    <i class="fas fa-file-excel"></i> Export Excel
+                                </button>
+                                <button class="btn btn-secondary btn-sm" type="button" id="btnDownloadPDF" onclick="downloadPDF()">
+                                    <i class="fas fa-file-pdf"></i> Download PDF
+                                </button>
+                                <button class="btn btn-primary btn-sm" type="button" id="btnAddInventaris" onclick="showAddModal()">
+                                    <i class="fas fa-plus"></i> Tambah Barang
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="table-controls">
+                            <div class="left-controls">
+                                <span>Tampilkan</span>
+                                <select class="table-limit" id="limitInventaris" onchange="updateTableState('inventaris', 'limit', this.value)">
+                                    <option value="10">10</option>
+                                    <option value="25">25</option>
+                                    <option value="50">50</option>
+                                    <option value="100">100</option>
+                                    <option value="all">Semua</option>
+                                </select>
+                                <span>data</span>
+                            </div>
+                            <div class="right-controls">
+                                <select class="table-filter" id="filterKategori" onchange="updateTableState('inventaris', 'kategori', this.value)">
+                                    <option value="all">Semua Kategori</option>
+                                </select>
+                                <select class="table-filter" id="filterLokasi" onchange="updateTableState('inventaris', 'lokasi', this.value)">
+                                    <option value="all">Semua Lokasi</option>
+                                </select>
+                                <select class="table-filter" id="filterKondisi" onchange="updateTableState('inventaris', 'kondisi', this.value)">
+                                    <option value="all">Semua Kondisi</option>
+                                    <option value="Baik">Kondisi: Baik</option>
+                                    <option value="Rusak">Kondisi: Rusak</option>
+                                    <option value="Hilang">Kondisi: Hilang</option>
+                                </select>
+                                <input type="text" class="table-search" id="searchInventaris" placeholder="Cari kode / nama / catatan..." oninput="updateTableState('inventaris', 'search', this.value)">
+                                <button class="btn btn-secondary btn-sm" type="button" id="btnResetFilter" onclick="resetInventarisFilters()" style="display: none;" title="Reset semua filter">
+                                    <i class="fas fa-undo"></i> Reset
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bulk-action-bar" id="bulkActionBar" role="region" aria-label="Aksi massal inventaris">
+                            <div><strong id="bulkSelectedCount">0</strong> barang dipilih</div>
+                            <div class="bulk-action-btns">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="printSelectedQRCodes()">
+                                    <i class="fas fa-print" aria-hidden="true"></i> Cetak QR Terpilih
+                                </button>
+                                <button type="button" class="btn btn-primary btn-sm" onclick="openBulkUpdateModal()">
+                                    <i class="fas fa-edit" aria-hidden="true"></i> Ubah Lokasi / Kondisi
+                                </button>
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="clearSelectedInventaris()">
+                                    <i class="fas fa-times" aria-hidden="true"></i> Batal
+                                </button>
+                            </div>
+                        </div>
+
+                        <input type="file" id="quickFotoInput" accept="image/*" capture="environment" style="display: none;" onchange="handleQuickPhotoFile(this)">
+                        <div id="inventarisSortStatus" class="sr-only" aria-live="polite"></div>
+
+                        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="inventarisTableTitle">
+                            <table id="inventarisTable">
+                                <caption class="sr-only">Daftar Data Inventaris Aset PPM BKI</caption>
+                                <colgroup>
+                                    <col class="col-check">
+                                    <col class="col-foto">
+                                    <col class="col-kode">
+                                    <col class="col-nama">
+                                    <col class="col-pengadaan">
+                                    <col class="col-kategori">
+                                    <col class="col-lokasi">
+                                    <col class="col-kondisi">
+                                    <col class="col-jml">
+                                    <col class="col-aksi">
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th scope="col" style="text-align: center;">
+                                            <input type="checkbox" id="selectAllInventaris" class="row-check-input" aria-label="Pilih semua barang di halaman ini" onchange="toggleSelectAllVisibleInventaris(this.checked)">
+                                        </th>
+                                        <th scope="col">Foto</th>
+                                        <th scope="col" data-sort-key="kodeBarang" data-sort-type="text">
+                                            <button type="button" class="sort-btn" commandfor="inventarisTable" command="--sort">
+                                                <span>Kode</span>
+                                                <svg class="sort-icon" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2.5L9.5 7.5H2.5L6 2.5Z" fill="currentColor"/></svg>
+                                            </button>
+                                        </th>
+                                        <th scope="col" data-sort-key="namaBarang" data-sort-type="text">
+                                            <button type="button" class="sort-btn" commandfor="inventarisTable" command="--sort">
+                                                <span>Nama Barang &amp; Catatan</span>
+                                                <svg class="sort-icon" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2.5L9.5 7.5H2.5L6 2.5Z" fill="currentColor"/></svg>
+                                            </button>
+                                        </th>
+                                        <th scope="col" data-sort-key="pengadaan" data-sort-type="date">
+                                            <button type="button" class="sort-btn" commandfor="inventarisTable" command="--sort">
+                                                <span>Pengadaan</span>
+                                                <svg class="sort-icon" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2.5L9.5 7.5H2.5L6 2.5Z" fill="currentColor"/></svg>
+                                            </button>
+                                        </th>
+                                        <th scope="col" data-sort-key="kategori" data-sort-type="text">
+                                            <button type="button" class="sort-btn" commandfor="inventarisTable" command="--sort">
+                                                <span>Kategori</span>
+                                                <svg class="sort-icon" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2.5L9.5 7.5H2.5L6 2.5Z" fill="currentColor"/></svg>
+                                            </button>
+                                        </th>
+                                        <th scope="col" data-sort-key="lokasi" data-sort-type="text">
+                                            <button type="button" class="sort-btn" commandfor="inventarisTable" command="--sort">
+                                                <span>Lokasi</span>
+                                                <svg class="sort-icon" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2.5L9.5 7.5H2.5L6 2.5Z" fill="currentColor"/></svg>
+                                            </button>
+                                        </th>
+                                        <th scope="col" data-sort-key="kondisi" data-sort-type="text">
+                                            <button type="button" class="sort-btn" commandfor="inventarisTable" command="--sort">
+                                                <span>Kondisi</span>
+                                                <svg class="sort-icon" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2.5L9.5 7.5H2.5L6 2.5Z" fill="currentColor"/></svg>
+                                            </button>
+                                        </th>
+                                        <th scope="col" data-sort-key="jumlah" data-sort-type="number">
+                                            <button type="button" class="sort-btn" commandfor="inventarisTable" command="--sort">
+                                                <span>Jml</span>
+                                                <svg class="sort-icon" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 2.5L9.5 7.5H2.5L6 2.5Z" fill="currentColor"/></svg>
+                                            </button>
+                                        </th>
+                                        <th scope="col" class="sticky-action">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="inventarisTableBody">
+                                    <tr><td colspan="10" style="text-align: center; padding: 40px;">Memuat data...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="pagination-bar" id="inventarisPagination"></div>
+                    </div>
+                </div>
+
+                <div id="scanPage" class="page-content hidden">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2 class="table-title">Scan QR Code</h2>
+                            <div class="table-actions">
+                                <input type="file" id="qrFileInput" accept="image/*" capture="environment" style="display: none;" onchange="scanQRFromFile(this)">
+                                <button class="btn btn-secondary" type="button" onclick="document.getElementById('qrFileInput').click()">
+                                    <i class="fas fa-image"></i> Foto / Upload QR
+                                </button>
+                                <button class="btn btn-primary" id="toggleScanMode" onclick="toggleScanMode()">
+                                    <i class="fas fa-camera"></i> Scan dengan Kamera
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div id="manualScanMode" style="padding: 40px; text-align: center;">
+                            <div style="margin-bottom: 20px;">
+                                <i class="fas fa-keyboard" style="font-size: 48px; color: var(--primary); margin-bottom: 16px;"></i>
+                                <h3 style="margin-bottom: 8px;">Input Manual</h3>
+                                <p style="color: var(--gray); font-size: 14px;">Masukkan kode barang secara manual atau foto/upload gambar QR Code</p>
+                            </div>
+                            <input type="text" class="form-control" id="scanInput" placeholder="Masukkan kode barang..." style="max-width: 400px; margin: 0 auto 20px;">
+                            <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+                                <button class="btn btn-primary" onclick="scanQRCode()" style="min-width: 160px;">
+                                    <i class="fas fa-search"></i> Cari Barang
+                                </button>
+                                <button class="btn btn-secondary" type="button" onclick="document.getElementById('qrFileInput').click()" style="min-width: 160px;">
+                                    <i class="fas fa-camera-retro"></i> Foto / Upload QR
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div id="cameraScanMode" style="padding: 40px; text-align: center; display: none;">
+                            <div style="margin-bottom: 20px;">
+                                <i class="fas fa-camera" style="font-size: 48px; color: var(--primary); margin-bottom: 16px;"></i>
+                                <h3 style="margin-bottom: 8px;">Scan dengan Kamera</h3>
+                                <p style="color: var(--gray); font-size: 14px;">Arahkan kamera ke QR Code</p>
+                            </div>
+                            <div id="qr-reader" style="max-width: 500px; margin: 0 auto 20px;"></div>
+                            <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px;">
+                                <button class="btn btn-primary btn-sm" type="button" onclick="document.getElementById('qrFileInput').click()">
+                                    <i class="fas fa-camera-retro"></i> Ambil Foto / Pilih Gambar QR
+                                </button>
+                                <button class="btn btn-danger btn-sm" onclick="stopCamera()">
+                                    <i class="fas fa-stop"></i> Stop Kamera
+                                </button>
+                            </div>
+                            <div id="cameraStatus" style="margin-top: 20px; color: var(--gray); font-size: 14px;"></div>
+                        </div>
+                        
+                        <div id="scanResult" style="padding: 0 40px 40px;"></div>
+                    </div>
+                </div>
+
+                <div id="templatePage" class="page-content hidden">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <div>
+                                <h2 class="table-title">Template Stiker QR Otomatis</h2>
+                                <p style="font-size: 13px; color: var(--gray); margin-top: 2px;">Upload desain stiker sekali, atur posisi QR &amp; teks, lalu tempel otomatis ke semua barang terpilih.</p>
+                            </div>
+                            <div class="table-actions">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="resetStickerTemplate()">
+                                    <i class="fas fa-undo"></i> Reset Posisi
+                                </button>
+                                <button type="button" class="btn btn-primary btn-sm" onclick="saveStickerTemplate()">
+                                    <i class="fas fa-save"></i> Simpan Preset Template
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="tpl-layout">
+                            <div class="tpl-panel">
+                                <div class="tpl-group">
+                                    <div class="tpl-group-title">
+                                        <span><i class="fas fa-image" style="color: var(--primary);"></i> 1. Gambar Template Desain Anda</span>
+                                    </div>
+                                    <input type="file" id="tplFileInput" accept="image/*" style="display: none;" onchange="handleTemplateUpload(this)">
+                                    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                                        <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('tplFileInput').click()">
+                                            <i class="fas fa-upload"></i> Upload Gambar Template (PNG/JPG)
+                                        </button>
+                                        <button type="button" class="btn btn-danger btn-sm" id="btnRemoveTplImage" onclick="clearTemplateImage()" style="display: none;">
+                                            <i class="fas fa-trash"></i> Hapus Gambar
+                                        </button>
+                                    </div>
+                                    <div id="tplImageStatus" style="font-size: 12px; color: #64748b; margin-top: 8px;">Belum ada gambar kustom (memakai latar bawaan).</div>
+                                </div>
+
+                                <div class="tpl-group">
+                                    <div class="tpl-group-title">
+                                        <span><i class="fas fa-qrcode" style="color: var(--primary);"></i> 2. Posisi &amp; Ukuran Kotak QR</span>
+                                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                            <label style="font-weight: 500; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                                                <input type="checkbox" id="tpl_qr_bg" checked onchange="onTplControlChange()"> Kotak putih
+                                            </label>
+                                            <label style="font-weight: 500; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                                                <input type="checkbox" id="tpl_qr_rounded" checked onchange="onTplControlChange()"> Sudut bulat
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="tpl-range-row"><span>Posisi X</span><input type="range" id="tpl_qr_x" min="5" max="95" step="0.5" oninput="onTplControlChange()"><strong id="val_tpl_qr_x">50%</strong></div>
+                                    <div class="tpl-range-row"><span>Posisi Y</span><input type="range" id="tpl_qr_y" min="5" max="95" step="0.5" oninput="onTplControlChange()"><strong id="val_tpl_qr_y">42%</strong></div>
+                                    <div class="tpl-range-row"><span>Ukuran</span><input type="range" id="tpl_qr_size" min="12" max="90" step="1" oninput="onTplControlChange()"><strong id="val_tpl_qr_size">52%</strong></div>
+                                </div>
+
+                                <div class="tpl-group">
+                                    <div class="tpl-group-title">
+                                        <span><i class="fas fa-font" style="color: var(--primary);"></i> 3. Tipografi &amp; Label Teks Stiker</span>
+                                        <label style="font-weight: 500; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                                            <input type="checkbox" id="tpl_text_halo" checked onchange="onTplControlChange()"> Halo putih
+                                        </label>
+                                    </div>
+
+                                    <div class="tpl-font-grid">
+                                        <div>
+                                            <label for="tpl_font_family" style="font-size: 11px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Font Utama Stiker</label>
+                                            <select id="tpl_font_family" class="form-control" style="padding: 7px 9px; font-size: 12.5px;" onchange="onTplControlChange()">
+                                                <option value="Plus Jakarta Sans">Plus Jakarta Sans (Modern)</option>
+                                                <option value="Poppins">Poppins (Geometric)</option>
+                                                <option value="Nunito">Nunito (Rounded)</option>
+                                                <option value="Montserrat">Montserrat (Tegas)</option>
+                                                <option value="JetBrains Mono">JetBrains Mono (Teknis)</option>
+                                                <option value="Arial">Arial (Klasik)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label for="tpl_kode_font" style="font-size: 11px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Font Khusus Kode</label>
+                                            <select id="tpl_kode_font" class="form-control" style="padding: 7px 9px; font-size: 12.5px;" onchange="onTplControlChange()">
+                                                <option value="inherit">Ikuti Font Utama</option>
+                                                <option value="JetBrains Mono">JetBrains Mono</option>
+                                                <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
+                                                <option value="Poppins">Poppins</option>
+                                                <option value="Montserrat">Montserrat</option>
+                                                <option value="Nunito">Nunito</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div style="padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #f1f5f9;">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;">
+                                            <label style="font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                                                <input type="checkbox" id="tpl_kode_show" checked onchange="onTplControlChange()"> Kode Aset
+                                            </label>
+                                            <div style="display: inline-flex; align-items: center; gap: 6px;">
+                                                <select id="tpl_kode_weight" class="tpl-weight-select" aria-label="Ketebalan font kode aset" onchange="onTplControlChange()">
+                                                    <option value="800" selected>ExtraBold</option>
+                                                    <option value="700">Bold</option>
+                                                    <option value="600">SemiBold</option>
+                                                    <option value="500">Medium</option>
+                                                    <option value="400">Regular</option>
+                                                </select>
+                                                <input type="color" id="tpl_kode_color" value="#1e3a8a" aria-label="Warna kode aset" onchange="onTplControlChange()" style="width: 30px; height: 24px; border: none; cursor: pointer;">
+                                            </div>
+                                        </div>
+                                        <div class="tpl-range-row"><span>X / Y</span><div style="display:flex; gap:6px;"><input type="range" id="tpl_kode_x" min="5" max="95" step="0.5" oninput="onTplControlChange()"><input type="range" id="tpl_kode_y" min="5" max="95" step="0.5" oninput="onTplControlChange()"></div><strong id="val_tpl_kode_xy">50,74</strong></div>
+                                        <div class="tpl-range-row"><span>Ukuran</span><input type="range" id="tpl_kode_size" min="8" max="34" step="1" oninput="onTplControlChange()"><strong id="val_tpl_kode_size">16px</strong></div>
+                                        <div class="tpl-range-row"><span>Lebar</span><input type="range" id="tpl_kode_width" min="20" max="96" step="1" oninput="onTplControlChange()"><strong id="val_tpl_kode_width">88%</strong></div>
+                                    </div>
+
+                                    <div style="padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #f1f5f9;">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;">
+                                            <label style="font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                                                <input type="checkbox" id="tpl_nama_show" checked onchange="onTplControlChange()"> Nama Barang
+                                            </label>
+                                            <div style="display: inline-flex; align-items: center; gap: 6px;">
+                                                <select id="tpl_nama_weight" class="tpl-weight-select" aria-label="Ketebalan font nama barang" onchange="onTplControlChange()">
+                                                    <option value="800">ExtraBold</option>
+                                                    <option value="700">Bold</option>
+                                                    <option value="600" selected>SemiBold</option>
+                                                    <option value="500">Medium</option>
+                                                    <option value="400">Regular</option>
+                                                </select>
+                                                <input type="color" id="tpl_nama_color" value="#0f172a" aria-label="Warna nama barang" onchange="onTplControlChange()" style="width: 30px; height: 24px; border: none; cursor: pointer;">
+                                            </div>
+                                        </div>
+                                        <div class="tpl-range-row"><span>X / Y</span><div style="display:flex; gap:6px;"><input type="range" id="tpl_nama_x" min="5" max="95" step="0.5" oninput="onTplControlChange()"><input type="range" id="tpl_nama_y" min="5" max="95" step="0.5" oninput="onTplControlChange()"></div><strong id="val_tpl_nama_xy">50,84</strong></div>
+                                        <div class="tpl-range-row"><span>Ukuran</span><input type="range" id="tpl_nama_size" min="8" max="28" step="1" oninput="onTplControlChange()"><strong id="val_tpl_nama_size">12px</strong></div>
+                                        <div class="tpl-range-row"><span>Lebar</span><input type="range" id="tpl_nama_width" min="20" max="96" step="1" oninput="onTplControlChange()"><strong id="val_tpl_nama_width">88%</strong></div>
+                                    </div>
+
+                                    <div>
+                                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;">
+                                            <label style="font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                                                <input type="checkbox" id="tpl_lokasi_show" checked onchange="onTplControlChange()"> Lokasi
+                                            </label>
+                                            <div style="display: inline-flex; align-items: center; gap: 6px;">
+                                                <select id="tpl_lokasi_weight" class="tpl-weight-select" aria-label="Ketebalan font lokasi" onchange="onTplControlChange()">
+                                                    <option value="800">ExtraBold</option>
+                                                    <option value="700">Bold</option>
+                                                    <option value="600">SemiBold</option>
+                                                    <option value="500" selected>Medium</option>
+                                                    <option value="400">Regular</option>
+                                                </select>
+                                                <input type="color" id="tpl_lokasi_color" value="#475569" aria-label="Warna lokasi" onchange="onTplControlChange()" style="width: 30px; height: 24px; border: none; cursor: pointer;">
+                                            </div>
+                                        </div>
+                                        <div class="tpl-range-row"><span>X / Y</span><div style="display:flex; gap:6px;"><input type="range" id="tpl_lokasi_x" min="5" max="95" step="0.5" oninput="onTplControlChange()"><input type="range" id="tpl_lokasi_y" min="5" max="95" step="0.5" oninput="onTplControlChange()"></div><strong id="val_tpl_lokasi_xy">50,92</strong></div>
+                                        <div class="tpl-range-row"><span>Ukuran</span><input type="range" id="tpl_lokasi_size" min="7" max="24" step="1" oninput="onTplControlChange()"><strong id="val_tpl_lokasi_size">10px</strong></div>
+                                        <div class="tpl-range-row"><span>Lebar</span><input type="range" id="tpl_lokasi_width" min="20" max="96" step="1" oninput="onTplControlChange()"><strong id="val_tpl_lokasi_width">88%</strong></div>
+                                    </div>
+                                </div>
+
+                                <div class="tpl-group" style="margin-bottom: 0;">
+                                    <div class="tpl-group-title">
+                                        <span><i class="fas fa-th" style="color: var(--primary);"></i> 4. Pengaturan Kertas Cetak Massal A4</span>
+                                    </div>
+                                    <div class="form-grid" style="gap: 10px;">
+                                        <div>
+                                            <label style="font-size: 11px; font-weight: 700; color: #64748b;">Kolom per Baris</label>
+                                            <select id="tpl_grid_cols" class="form-control" style="padding: 8px 10px; font-size: 13px;" onchange="onTplControlChange()">
+                                                <option value="2">2 Kolom (Besar)</option>
+                                                <option value="3">3 Kolom (Sedang)</option>
+                                                <option value="4" selected>4 Kolom (Standar)</option>
+                                                <option value="5">5 Kolom (Kecil)</option>
+                                                <option value="6">6 Kolom (Mini)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 11px; font-weight: 700; color: #64748b;">Orientasi Kertas</label>
+                                            <select id="tpl_grid_orient" class="form-control" style="padding: 8px 10px; font-size: 13px;" onchange="onTplControlChange()">
+                                                <option value="portrait" selected>A4 Portrait</option>
+                                                <option value="landscape">A4 Landscape</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; flex-wrap: wrap; gap: 10px;">
+                                        <label style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                                            <input type="checkbox" id="tpl_grid_border" checked onchange="onTplControlChange()"> Garis potong putus-putus
+                                        </label>
+                                        <div style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
+                                            <span>Jarak:</span>
+                                            <input type="number" id="tpl_grid_gap" value="4" min="0" max="20" style="width: 56px; padding: 4px 6px; border: 1px solid var(--border-color); border-radius: 6px;" onchange="onTplControlChange()"> mm
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <div class="tpl-panel" style="margin-bottom: 18px;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                                        <strong style="font-size: 14px; color: #1e293b;"><i class="fas fa-eye" style="color: var(--primary);"></i> Preview Live (Bisa Digeser Langsung)</strong>
+                                        <select id="tplPreviewItemSelect" class="table-filter" style="max-width: 220px;" onchange="renderStickerPreviewStage()"></select>
+                                    </div>
+                                    <div class="tpl-stage-wrap">
+                                        <div id="stickerPreviewStage" class="tpl-stage"></div>
+                                    </div>
+                                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                        <button type="button" class="btn btn-primary btn-sm" style="flex: 1;" onclick="printSelectedTemplatedStickers()">
+                                            <i class="fas fa-print"></i> Cetak Massal Otomatis (<span id="tplSelectedCountBtn">0</span> Barang)
+                                        </button>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="downloadPreviewCompositePng()">
+                                            <i class="fas fa-download"></i> Download 1 Stiker (PNG)
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="tpl-panel">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                                        <strong style="font-size: 14px; color: #1e293b;"><i class="fas fa-tasks" style="color: var(--primary);"></i> Pilih Barang untuk Cetak Massal</strong>
+                                        <span id="tplSelectedBadge" class="badge badge-info">0 dipilih</span>
+                                    </div>
+                                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                        <select id="tplFilterKat" class="table-filter" style="flex: 1;" onchange="renderTemplateItemPicker()">
+                                            <option value="all">Semua Kategori</option>
+                                        </select>
+                                        <select id="tplFilterLok" class="table-filter" style="flex: 1;" onchange="renderTemplateItemPicker()">
+                                            <option value="all">Semua Lokasi</option>
+                                        </select>
+                                        <input type="text" id="tplSearchItem" class="table-search" style="flex: 1;" placeholder="Cari barang..." oninput="renderTemplateItemPicker()">
+                                    </div>
+                                    <div style="display: flex; gap: 8px; margin-top: 8px;">
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAllTemplateItems(true)">Pilih Semua (Sesuai Filter)</button>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAllTemplateItems(false)">Kosongkan Pilihan</button>
+                                    </div>
+                                    <div id="tplPickerList" class="tpl-picker-list"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="laporanPage" class="page-content hidden">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                                <h2 class="table-title">Laporan &amp; Riwayat Scan</h2>
+                                <div class="tab-group" role="tablist" aria-label="Tab laporan">
+                                    <button type="button" class="tab-btn active" id="tabBtnLogs" role="tab" aria-selected="true" onclick="switchLaporanTab('logs')">
+                                        <i class="fas fa-history" aria-hidden="true"></i> Log Aktivitas
+                                    </button>
+                                    <button type="button" class="tab-btn" id="tabBtnScanLogs" role="tab" aria-selected="false" onclick="switchLaporanTab('scan')">
+                                        <i class="fas fa-qrcode" aria-hidden="true"></i> Riwayat Scan
+                                    </button>
+                                    <button type="button" class="tab-btn" id="tabBtnOpname" role="tab" aria-selected="false" onclick="switchLaporanTab('opname')">
+                                        <i class="fas fa-clipboard-check" aria-hidden="true"></i> Progress Opname
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="table-actions">
+                                <button type="button" class="btn btn-secondary btn-sm" id="laporanSyncBtn" onclick="pushSyncNow(false)">
+                                    <i class="fas fa-sync-alt"></i> Sync ke Sheets
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="laporanLogsSection">
+                            <div class="table-controls">
+                                <div class="left-controls">
+                                    <span>Tampilkan</span>
+                                    <select class="table-limit" onchange="updateTableState('laporan', 'limit', this.value)">
+                                        <option value="10">10</option>
+                                        <option value="25">25</option>
+                                        <option value="50">50</option>
+                                        <option value="100">100</option>
+                                        <option value="all">Semua</option>
+                                    </select>
+                                </div>
+                                <div class="right-controls">
+                                    <input type="text" class="table-search" placeholder="Cari log..." oninput="updateTableState('laporan', 'search', this.value)">
+                                </div>
+                            </div>
+
+                            <div class="table-responsive" tabindex="0" role="region" aria-label="Tabel log aktivitas">
+                                <table>
+                                    <colgroup>
+                                        <col class="col-log-waktu">
+                                        <col class="col-log-user">
+                                        <col class="col-log-aksi">
+                                        <col class="col-log-detail">
+                                    </colgroup>
+                                    <thead><tr><th>Waktu</th><th>User</th><th>Aksi</th><th>Detail</th></tr></thead>
+                                    <tbody id="laporanTableBody"><tr><td colspan="4" style="text-align: center; padding: 40px;">Memuat data...</td></tr></tbody>
+                                </table>
+                            </div>
+                            <div class="pagination-bar" id="laporanPagination"></div>
+                        </div>
+
+                        <div id="laporanScanSection" class="hidden">
+                            <div class="table-controls">
+                                <div class="left-controls">
+                                    <span>Tampilkan</span>
+                                    <select class="table-limit" onchange="updateTableState('scanLogs', 'limit', this.value)">
+                                        <option value="10">10</option>
+                                        <option value="25">25</option>
+                                        <option value="50">50</option>
+                                        <option value="100">100</option>
+                                        <option value="all">Semua</option>
+                                    </select>
+                                </div>
+                                <div class="right-controls">
+                                    <input type="text" class="table-search" placeholder="Cari riwayat scan..." oninput="updateTableState('scanLogs', 'search', this.value)">
+                                </div>
+                            </div>
+
+                            <div class="table-responsive" tabindex="0" role="region" aria-label="Tabel riwayat scan QR">
+                                <table>
+                                    <colgroup>
+                                        <col class="col-scan-waktu">
+                                        <col class="col-scan-kode">
+                                        <col class="col-scan-nama">
+                                        <col class="col-scan-lokasi">
+                                        <col class="col-scan-kondisi">
+                                        <col class="col-scan-petugas">
+                                        <col class="col-scan-metode">
+                                        <col class="col-scan-catatan">
+                                        <col class="col-scan-sync">
+                                    </colgroup>
+                                    <thead>
+                                        <tr>
+                                            <th>Waktu Scan</th>
+                                            <th>Kode</th>
+                                            <th>Nama Barang</th>
+                                            <th>Lokasi</th>
+                                            <th>Kondisi</th>
+                                            <th>Petugas</th>
+                                            <th>Metode</th>
+                                            <th>Catatan</th>
+                                            <th>Sheets</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="scanLogsTableBody"><tr><td colspan="9" style="text-align: center; padding: 40px;">Memuat riwayat scan...</td></tr></tbody>
+                                </table>
+                            </div>
+                            <div class="pagination-bar" id="scanLogsPagination"></div>
+                        </div>
+
+                        <div id="laporanOpnameSection" class="hidden">
+                            <div class="table-controls">
+                                <div class="left-controls">
+                                    <select class="table-filter" id="opnamePeriodFilter" aria-label="Periode stock opname" onchange="renderOpnameProgress()">
+                                        <option value="month">Bulan Ini</option>
+                                        <option value="30d">30 Hari Terakhir</option>
+                                        <option value="all">Semua Waktu</option>
+                                    </select>
+                                    <select class="table-filter" id="opnameStatusFilter" aria-label="Status kelengkapan ruangan" onchange="renderOpnameProgress()">
+                                        <option value="all">Semua Ruangan</option>
+                                        <option value="pending">Belum Selesai</option>
+                                        <option value="done">Sudah Lengkap (100%)</option>
+                                    </select>
+                                </div>
+                                <div class="right-controls">
+                                    <input type="text" class="table-search" id="opnameSearchInput" placeholder="Cari ruangan / lokasi..." oninput="renderOpnameProgress()">
+                                </div>
+                            </div>
+                            <div class="opname-summary-bar" id="opnameSummaryBar"></div>
+                            <div class="opname-grid" id="opnameRoomsGrid"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="usersPage" class="page-content hidden">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2 class="table-title">Manajemen Pengguna</h2>
+                            <div class="table-actions">
+                                <button class="btn btn-primary" onclick="showAddUserModal()">
+                                    <i class="fas fa-plus"></i> Tambah Pengguna
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="table-controls">
+                            <div class="left-controls">
+                                <span>Tampilkan</span>
+                                <select class="table-limit" onchange="updateTableState('users', 'limit', this.value)">
+                                    <option value="10">10</option>
+                                    <option value="25">25</option>
+                                    <option value="50">50</option>
+                                    <option value="all">Semua</option>
+                                </select>
+                            </div>
+                            <div class="right-controls">
+                                <input type="text" class="table-search" placeholder="Cari user..." oninput="updateTableState('users', 'search', this.value)">
+                            </div>
+                        </div>
+
+                        <div class="table-responsive" tabindex="0" role="region" aria-label="Tabel manajemen pengguna">
+                            <table>
+                                <colgroup>
+                                    <col class="col-usr-username">
+                                    <col class="col-usr-nama">
+                                    <col class="col-usr-role">
+                                    <col class="col-usr-login">
+                                    <col class="col-usr-aksi">
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th>Username</th>
+                                        <th>Nama</th>
+                                        <th>Role</th>
+                                        <th>Last Login</th>
+                                        <th class="sticky-action">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="usersTableBody"><tr><td colspan="5" style="text-align: center; padding: 40px;">Memuat data...</td></tr></tbody>
+                            </table>
+                        </div>
+                        <div class="pagination-bar" id="usersPagination"></div>
+                    </div>
+                </div>
+
+                <div id="configPage" class="page-content hidden">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2 class="table-title">Konfigurasi Kop & Laporan</h2>
+                        </div>
+                        
+                        <div class="config-body">
+                            <form id="configForm">
+                                <div class="form-grid">
+                                    <div class="form-group">
+                                        <label class="form-label" for="conf_instansi_baris1">Instansi Baris 1 (Kecil)</label>
+                                        <input type="text" class="form-control" id="conf_instansi_baris1" name="instansi_baris1" placeholder="Contoh: YAYASAN BINA KHOIRUL INSAN">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label" for="conf_instansi_baris2">Instansi Baris 2 (Bold)</label>
+                                        <input type="text" class="form-control" id="conf_instansi_baris2" name="instansi_baris2" placeholder="Contoh: PONDOK PESANTREN MAHASISWA...">
+                                    </div>
+                                    <div class="form-group" style="grid-column: span 2;">
+                                        <label class="form-label" for="conf_nama_sekolah">Nama Instansi / PPM (Sangat Besar)</label>
+                                        <input type="text" class="form-control" id="conf_nama_sekolah" name="nama_sekolah" placeholder="Contoh: PONDOK PESANTREN MAHASISWA BINA KHOIRUL INSAN">
+                                    </div>
+                                    <div class="form-group" style="grid-column: span 2;">
+                                        <label class="form-label" for="conf_alamat">Alamat Lengkap</label>
+                                        <textarea class="form-control" id="conf_alamat" name="alamat" rows="2" placeholder="Alamat lengkap instansi"></textarea>
+                                    </div>
+                                    <div class="form-group" style="grid-column: span 2;">
+                                        <label class="form-label" for="conf_kontak">Kontak (Telp/Email)</label>
+                                        <input type="text" class="form-control" id="conf_kontak" name="kontak" placeholder="Telp: ... | Email: ...">
+                                    </div>
+                                </div>
+
+                                <hr style="margin: 30px 0; border: 0; border-top: 1px solid #e2e8f0;">
+                                <h3 style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 20px;">
+                                    <i class="fas fa-image" style="margin-right: 8px; color: var(--primary);" aria-hidden="true"></i>Pengaturan Logo
+                                </h3>
+                                
+                                <div class="form-grid">
+                                    <div class="form-group">
+                                        <label class="form-label" for="conf_logo_kiri">Logo Kiri (Yayasan / Lembaga)</label>
+                                        <div style="display: flex; gap: 15px; align-items: flex-start;">
+                                            <div style="width: 100px; height: 100px; border: 2px dashed #cbd5e1; border-radius: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #f8fafc;">
+                                                <img id="preview_logo_kiri" src="" alt="Preview logo kiri" style="max-width: 100%; max-height: 100%; object-fit: contain; display: none;">
+                                                <span id="placeholder_logo_kiri" style="font-size: 10px; color: #64748b; text-align: center;">No Image</span>
+                                            </div>
+                                            <div style="flex: 1;">
+                                                <input type="text" class="form-control" id="conf_logo_kiri" name="logo_kiri" placeholder="URL Gambar..." readonly style="margin-bottom: 10px; font-size: 12px; color: #64748b;">
+                                                <input type="file" id="file_logo_kiri" accept="image/*" style="display: none;" onchange="handleFileSelect('kiri')">
+                                                <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('file_logo_kiri').click()">
+                                                    <i class="fas fa-upload" aria-hidden="true"></i> Upload Logo Kiri
+                                                </button>
+                                                <p style="font-size: 11px; color: #be123c; margin-top: 5px; display:none;" id="loading_kiri">Mengupload...</p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="conf_logo_kanan">Logo Kanan (Logo PPM)</label>
+                                        <div style="display: flex; gap: 15px; align-items: flex-start;">
+                                            <div style="width: 100px; height: 100px; border: 2px dashed #cbd5e1; border-radius: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #f8fafc;">
+                                                <img id="preview_logo_kanan" src="" alt="Preview logo kanan" style="max-width: 100%; max-height: 100%; object-fit: contain; display: none;">
+                                                <span id="placeholder_logo_kanan" style="font-size: 10px; color: #64748b; text-align: center;">No Image</span>
+                                            </div>
+                                            <div style="flex: 1;">
+                                                <input type="text" class="form-control" id="conf_logo_kanan" name="logo_kanan" placeholder="URL Gambar..." readonly style="margin-bottom: 10px; font-size: 12px; color: #64748b;">
+                                                <input type="file" id="file_logo_kanan" accept="image/*" style="display: none;" onchange="handleFileSelect('kanan')">
+                                                <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('file_logo_kanan').click()">
+                                                    <i class="fas fa-upload" aria-hidden="true"></i> Upload Logo Kanan
+                                                </button>
+                                                <p style="font-size: 11px; color: #be123c; margin-top: 5px; display:none;" id="loading_kanan">Mengupload...</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <hr style="margin: 30px 0; border: 0; border-top: 1px solid #e2e8f0;">
+                                <h3 style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 20px;">
+                                    <i class="fas fa-pen-nib" style="margin-right: 8px; color: var(--primary);" aria-hidden="true"></i>Pengaturan Tanda Tangan
+                                </h3>
+
+                                <div class="form-grid">
+                                    <div class="form-group">
+                                        <label class="form-label" for="conf_kota_surat">Kota (Untuk Tanggal)</label>
+                                        <input type="text" class="form-control" id="conf_kota_surat" name="kota_surat" placeholder="Contoh: Semarang">
+                                    </div>
+                                    <div class="form-group"></div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="conf_nama_kepsek">Nama Ketua PPM / Pimpinan</label>
+                                        <input type="text" class="form-control" id="conf_nama_kepsek" name="nama_kepsek" placeholder="Nama Lengkap & Gelar">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label" for="conf_nip_kepsek">NIP / ID Pimpinan (Opsional)</label>
+                                        <input type="text" class="form-control" id="conf_nip_kepsek" name="nip_kepsek" placeholder="Isi - jika tidak ada">
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="conf_nama_petugas">Nama Pengurus Barang</label>
+                                        <input type="text" class="form-control" id="conf_nama_petugas" name="nama_petugas" placeholder="Nama Lengkap">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label" for="conf_nip_petugas">NIP / ID Pengurus (Opsional)</label>
+                                        <input type="text" class="form-control" id="conf_nip_petugas" name="nip_petugas" placeholder="Isi - jika tidak ada">
+                                    </div>
+                                </div>
+
+                                <div style="margin-top: 30px; display: flex; justify-content: flex-end;">
+                                    <button type="button" class="btn btn-primary" onclick="saveConfiguration()">
+                                        <i class="fas fa-save" aria-hidden="true"></i> Simpan Konfigurasi
+                                    </button>
+                                </div>
+                            </form>
+
+                            <hr style="margin: 32px 0; border: 0; border-top: 1px solid #e2e8f0;">
+                            <h3 style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 14px;">
+                                <i class="fas fa-table" style="margin-right: 8px; color: #047857;" aria-hidden="true"></i>Sinkronisasi Google Sheets (API Resmi - Auto-Sync 2 Arah)
+                            </h3>
+
+                            <div class="sync-card">
+                                <div class="sync-status-row">
+                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                        <span id="syncConfigBadge" class="badge badge-warning">Belum Dikonfigurasi</span>
+                                        <span id="syncPendingBadge" class="badge badge-info">0 pending</span>
+                                    </div>
+                                    <div style="font-size: 12px; color: #64748b;">
+                                        Sync terakhir: <strong id="syncLastAt">-</strong>
+                                    </div>
+                                </div>
+                                <div id="syncLastError" style="display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 12px;"></div>
+
+                                <div class="form-grid">
+                                    <div class="form-group">
+                                        <label class="form-label" for="sync_spreadsheet_id">Spreadsheet ID atau URL Google Sheet</label>
+                                        <input type="text" class="form-control" id="sync_spreadsheet_id" placeholder="Tempel ID atau URL Google Sheets...">
+                                    </div>
+                                    <div class="form-group" style="display: flex; align-items: flex-end; padding-bottom: 8px;">
+                                        <label for="sync_auto_sync" style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: #1e293b;">
+                                            <input type="checkbox" id="sync_auto_sync" style="width: 18px; height: 18px;">
+                                            Auto-Sync 2 Arah Web &lt;-&gt; Google Sheets (cek tiap 30 detik)
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="sync-email-box">
+                                    <div>
+                                        <div style="font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase;">Email Service Account (Share Google Sheet ke email ini sebagai Editor)</div>
+                                        <div id="sync_client_email" style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px; word-break: break-all;">Belum ada file Service Account JSON</div>
+                                    </div>
+                                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="copyServiceAccountEmail()">
+                                            <i class="fas fa-copy"></i> Salin Email
+                                        </button>
+                                        <input type="file" id="syncCredFileInput" accept=".json,application/json" style="display: none;" onchange="handleSyncCredFile(this)">
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('syncCredFileInput').click()">
+                                            <i class="fas fa-key"></i> Upload credentials.json
+                                        </button>
+                                        <button type="button" class="btn btn-danger btn-sm" id="btnDeleteSyncCred" onclick="deleteSyncCred()" style="display: none;">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="backup-actions">
+                                    <button type="button" class="btn btn-primary btn-sm" onclick="saveSyncConfig()">
+                                        <i class="fas fa-save"></i> Simpan Pengaturan Sync
+                                    </button>
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="testSyncConnection()">
+                                        <i class="fas fa-plug"></i> Test Koneksi
+                                    </button>
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="pushSyncNow(true)">
+                                        <i class="fas fa-cloud-upload-alt"></i> Push / Sync Sekarang
+                                    </button>
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="pullSyncNow()">
+                                        <i class="fas fa-cloud-download-alt"></i> Tarik dari Sheets
+                                    </button>
+                                </div>
+                                <p style="font-size: 12px; color: #64748b; margin-top: 10px;">
+                                    Panduan lengkap bikin Service Account JSON (gratis, ~3 menit) ada di file <code>PANDUAN_GOOGLE_SHEETS.md</code>.
+                                </p>
+                            </div>
+
+                            <hr style="margin: 32px 0; border: 0; border-top: 1px solid #e2e8f0;">
+                            <h3 style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 14px;">
+                                <i class="fas fa-database" style="margin-right: 8px; color: var(--primary);"></i>Backup, Restore &amp; Akses LAN
+                            </h3>
+
+                            <div class="lan-box">
+                                <div>
+                                    <div style="font-size: 12px; font-weight: 700; color: #1e40af; text-transform: uppercase;">Alamat Akses dari HP (Satu WiFi / LAN)</div>
+                                    <div id="lanAccessUrl" style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;">http://localhost:3000</div>
+                                </div>
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="copyLanUrl()">
+                                    <i class="fas fa-copy"></i> Salin URL LAN
+                                </button>
+                            </div>
+
+                            <div class="backup-actions">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="downloadBackup('json')">
+                                    <i class="fas fa-download"></i> Backup JSON
+                                </button>
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="downloadBackup('sqlite')">
+                                    <i class="fas fa-hdd"></i> Backup SQLite (.db)
+                                </button>
+                                <input type="file" id="restoreFileInput" accept=".json,.xlsx" style="display: none;" onchange="handleRestoreFile(this)">
+                                <button type="button" class="btn btn-danger btn-sm" onclick="document.getElementById('restoreFileInput').click()">
+                                    <i class="fas fa-upload"></i> Restore JSON / Import Excel (.xlsx)
+                                </button>
+                            </div>
+                            <p style="font-size: 12px; color: #64748b; margin-top: 10px;">
+                                Mendukung file backup <code>.json</code> atau file master <code>databse.xlsx</code> (sheet Inventaris, Users, Log, Config).
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+        <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navigasi utama">
+            <button type="button" class="mobile-nav-item active" data-page="dashboard" onclick="showPage('dashboard')">
+                <i class="fas fa-home" aria-hidden="true"></i><span>Dashboard</span>
+            </button>
+            <button type="button" class="mobile-nav-item" data-page="inventaris" onclick="showPage('inventaris')">
+                <i class="fas fa-boxes" aria-hidden="true"></i><span>Inventaris</span>
+            </button>
+            <button type="button" class="mobile-nav-item" data-page="scan" onclick="showPage('scan')">
+                <i class="fas fa-qrcode" aria-hidden="true"></i><span>Scan QR</span>
+            </button>
+            <button type="button" class="mobile-nav-item" id="mobileNavTemplate" style="display:none;" data-page="template" onclick="showPage('template')">
+                <i class="fas fa-id-card" aria-hidden="true"></i><span>Template</span>
+            </button>
+            <button type="button" class="mobile-nav-item mobile-nav-menu-trigger" data-page="menu" onclick="toggleSidebar()">
+                <i class="fas fa-bars" aria-hidden="true"></i><span>Menu</span>
+            </button>
+        </nav>
+    </div>
+
+    <div class="modal" id="inventarisModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title" id="modalTitle">
+                    <i class="fas fa-box-open" aria-hidden="true"></i> Tambah Barang
+                </h3>
+                <button type="button" class="modal-close" aria-label="Tutup dialog" onclick="closeModal()">
+                    <i class="fas fa-times" aria-hidden="true"></i>
+                </button>
+            </div>
+            
+            <div class="modal-body">
+                <form id="inventarisForm">
+                    <input type="hidden" id="itemId">
+                    <input type="hidden" id="urlFotoBarang">
+                    
+                    <div class="form-grid">
+                        
+                        <div class="form-group" style="grid-column: span 2;">
+                            <label class="form-label" for="fileFotoInput"><i class="fas fa-camera" aria-hidden="true"></i> Foto Barang</label>
+                            <div style="display: flex; gap: 15px; align-items: flex-start;">
+                                <div style="width: 80px; height: 80px; border: 2px dashed #cbd5e1; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #f8fafc;">
+                                    <img id="previewFotoBarang" src="" alt="Preview foto barang" style="width: 100%; height: 100%; object-fit: cover; display: none;">
+                                    <span id="placeholderFoto" style="font-size: 10px; color: #64748b; text-align: center;">No Img</span>
+                                </div>
+                                <div style="flex: 1;">
+                                    <input type="file" id="fileFotoInput" accept="image/*" style="display: none;" onchange="handleInventoryFile()">
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('fileFotoInput').click()">
+                                        <i class="fas fa-upload" aria-hidden="true"></i> Pilih Foto
+                                    </button>
+                                    <button type="button" class="btn btn-danger btn-sm" aria-label="Hapus foto barang" onclick="clearInventoryFile()" id="btnHapusFoto" style="display: none; margin-left: 5px;">
+                                        <i class="fas fa-trash" aria-hidden="true"></i>
+                                    </button>
+                                    <p style="font-size: 11px; color: #64748b; margin-top: 5px;">Format: JPG/PNG/WebP (otomatis dikompresi biar ringan).</p>
+                                    <p id="uploadStatus" style="font-size: 11px; color: #1d4ed8; display: none;">Mengupload...</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="kodeDivisi"><i class="fas fa-sitemap" aria-hidden="true"></i> Divisi / Unit (Auto-Kode)</label>
+                            <select class="form-control" id="kodeDivisi" onchange="if(!editMode) generateAutoKode(false)">
+                                <option value="">Auto dari Lokasi / Umum</option>
+                                <option value="DVR">DVR - Divisi DIVOR</option>
+                                <option value="PND">PND - Pendidikan / Kantor</option>
+                                <option value="BNC">BNC - Divisi BNC</option>
+                                <option value="HMD">HMD - Divisi HUMED</option>
+                                <option value="KMH">KMH - Kemahasiswaan</option>
+                                <option value="RT">RT - Rumah Tangga</option>
+                                <option value="AST">AST - Asrama ASTRA</option>
+                                <option value="ASR">ASR - Asrama ASTRI</option>
+                                <option value="KHD">KHD - Asrama KHODIJAH</option>
+                                <option value="RFT">RFT - Rooftop / Umum</option>
+                                <option value="PPM">PPM - Umum PPM</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="kodeBarang" style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                                <span>
+                                    <i class="fas fa-barcode" aria-hidden="true"></i> Kode Barang
+                                    <span id="kodeModeBadge" style="font-size: 10px; font-weight: 700; background: #dcfce7; color: #15803d; padding: 2px 7px; border-radius: 999px; margin-left: 4px; text-transform: none;">Otomatis</span>
+                                </span>
+                                <button type="button" id="btnToggleKodeMode" onclick="toggleKodeManualMode()" style="border: none; background: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; cursor: pointer;">
+                                    <i class="fas fa-pen" aria-hidden="true"></i> Edit Manual
+                                </button>
+                            </label>
+                            <input type="text" class="form-control" id="kodeBarang" placeholder="Otomatis: DVR.E001" required>
+                        </div>
+                        
+                        <div class="form-group" style="grid-column: span 2;">
+                            <label class="form-label" for="namaBarang"><i class="fas fa-tag" aria-hidden="true"></i> Nama Barang</label>
+                            <input type="text" class="form-control" id="namaBarang" placeholder="Contoh: Kamera Canon M100" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="tahun"><i class="fas fa-calendar-alt" aria-hidden="true"></i> Tahun</label>
+                            <input type="number" class="form-control" id="tahun" placeholder="2026" min="2000" max="2100" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="bulan"><i class="fas fa-calendar-day" aria-hidden="true"></i> Bulan</label>
+                            <select class="form-control" id="bulan" required>
+                                <option value="" disabled selected>Pilih Bulan</option>
+                                <option value="Januari">Januari</option>
+                                <option value="Februari">Februari</option>
+                                <option value="Maret">Maret</option>
+                                <option value="April">April</option>
+                                <option value="Mei">Mei</option>
+                                <option value="Juni">Juni</option>
+                                <option value="Juli">Juli</option>
+                                <option value="Agustus">Agustus</option>
+                                <option value="September">September</option>
+                                <option value="Oktober">Oktober</option>
+                                <option value="November">November</option>
+                                <option value="Desember">Desember</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="kategori"><i class="fas fa-layer-group" aria-hidden="true"></i> Kategori</label>
+                            <select class="form-control" id="kategori" onchange="if(!editMode) generateAutoKode(false)" required>
+                                <option value="" disabled selected>Pilih Kategori</option>
+                                <option value="Elektronik">Elektronik</option>
+                                <option value="Furniture">Furniture</option>
+                                <option value="Perlengkapan Kamar">Perlengkapan Kamar</option>
+                                <option value="Alat Tulis">Alat Tulis</option>
+                                <option value="Olahraga">Olahraga</option>
+                                <option value="Kebersihan">Kebersihan</option>
+                                <option value="Media & Dokumentasi">Media & Dokumentasi</option>
+                                <option value="Lainnya">Lainnya</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="lokasi"><i class="fas fa-map-marker-alt" aria-hidden="true"></i> Lokasi / Divisi / Kamar</label>
+                            <input type="text" class="form-control" id="lokasi" list="lokasiDatalist" placeholder="Pilih atau ketik lokasi..." oninput="if(!editMode) generateAutoKode(false)" onblur="if(!editMode) generateAutoKode(false)" required>
+                            <datalist id="lokasiDatalist"></datalist>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="kondisi"><i class="fas fa-heartbeat" aria-hidden="true"></i> Kondisi</label>
+                            <select class="form-control" id="kondisi" required>
+                                <option value="Baik">Baik</option>
+                                <option value="Rusak">Rusak</option>
+                                <option value="Hilang">Hilang</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="jumlah"><i class="fas fa-cubes" aria-hidden="true"></i> Jumlah</label>
+                            <input type="number" class="form-control" id="jumlah" placeholder="1" min="0" required>
+                        </div>
+
+                        <div class="form-group" style="grid-column: span 2;">
+                            <label class="form-label" for="catatan"><i class="fas fa-sticky-note" aria-hidden="true"></i> Catatan / NB (Opsional)</label>
+                            <input type="text" class="form-control" id="catatan" placeholder="Contoh: 1 unit rusak / Perlu maintenance / Tutup box hilang">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="btnSplitCondition" style="display: none; margin-right: auto;" onclick="openSplitConditionDialog()">
+                    <i class="fas fa-code-branch" aria-hidden="true"></i> Pecah Kondisi
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">Batal</button>
+                <button type="button" class="btn btn-primary" onclick="saveInventaris()">Simpan Data</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="userModal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <h3 class="modal-title" id="userModalTitle">
+                    <i class="fas fa-user-edit" aria-hidden="true"></i> Edit Pengguna
+                </h3>
+                <button type="button" class="modal-close" aria-label="Tutup dialog" onclick="closeUserModal()">
+                    <i class="fas fa-times" aria-hidden="true"></i>
+                </button>
+            </div>
+            
+            <div class="modal-body">
+                <form id="userForm">
+                    <input type="hidden" id="userId">
+                    
+                    <div class="form-group">
+                        <label class="form-label" for="userUsername"><i class="fas fa-user" aria-hidden="true"></i> Username</label>
+                        <input type="text" class="form-control" id="userUsername" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="userPassword"><i class="fas fa-key" aria-hidden="true"></i> Password</label>
+                        <div style="position: relative; display: flex; align-items: center;">
+                            <input type="password" class="form-control" id="userPassword" autocomplete="new-password" style="padding-right: 44px;" required placeholder="Isi untuk ubah password">
+                            <button type="button" id="toggleUserPasswordBtn" aria-label="Tampilkan password" onclick="toggleUserPasswordVisibility()" style="position: absolute; right: 8px; border: none; background: transparent; color: #64748b; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="userNama"><i class="fas fa-id-card" aria-hidden="true"></i> Nama Lengkap</label>
+                        <input type="text" class="form-control" id="userNama" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="userRoleInput"><i class="fas fa-user-tag" aria-hidden="true"></i> Role</label>
+                        <select class="form-control" id="userRoleInput" required>
+                            <option value="Admin">Admin</option>
+                            <option value="PIC">PIC</option>
+                            <option value="Petugas">Petugas</option>
+                            <option value="koor div">Koordinator Divisi (koor div)</option>
+                            <option value="pengurus">Pengurus</option>
+                            <option value="dewan guru">Dewan Guru</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeUserModal()">Batal</button>
+                <button type="button" class="btn btn-primary" onclick="saveUser()">Simpan Perubahan</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qrModalTitle">
+        <div class="modal-content" style="max-width: 420px;">
+            <div class="modal-header">
+                <h3 class="modal-title" id="qrModalTitle"><i class="fas fa-qrcode" aria-hidden="true"></i> Label QR Barang</h3>
+                <button type="button" class="modal-close" aria-label="Tutup dialog" onclick="closeQRModal()"><i class="fas fa-times" aria-hidden="true"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="qr-display" id="qrDisplay"></div>
+            </div>
+        </div>
+    </div>
+
+
+
+<script src="/app.js"></script>
+</body>
+</html>
