@@ -1,4 +1,5 @@
 node_modules/
+.archify/
 archive/
 data/
 *.xlsx
@@ -13,3 +14,4 @@ uploads/tpl_*
 uploads/img_*
 .env
 .env.*
+!.env.example

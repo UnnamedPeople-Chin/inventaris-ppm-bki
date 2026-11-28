@@ -1,0 +1,10 @@
+# Contoh blok Caddy untuk ASET PPM BKI (SSL Let's Encrypt otomatis).
+# Tambahkan ke /etc/caddy/Caddyfile lalu jalankan: sudo systemctl reload caddy
+
+inventaris.domainkamu.com {
+    encode zstd gzip
+    request_body {
+        max_size 10MB
+    }
+    reverse_proxy 127.0.0.1:3001
+}

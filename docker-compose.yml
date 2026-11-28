@@ -1,0 +1,25 @@
+services:
+  inventaris:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: inventaris-ppm-bki
+    restart: unless-stopped
+    # Bind ke 127.0.0.1 supaya traffic publik selalu masuk lewat reverse proxy HTTPS (Nginx/Caddy).
+    # Default host port 3001 agar tidak bentrok dengan app lain di VM (misal mogokin-prod di 3000).
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3001}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      TZ: Asia/Jakarta
+      GOOGLE_SPREADSHEET_ID: ${GOOGLE_SPREADSHEET_ID:-}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${GOOGLE_SERVICE_ACCOUNT_JSON:-}
+    volumes:
+      - ./data:/app/data
+      - ./uploads:/app/uploads
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
