@@ -388,7 +388,7 @@ function renderPublicAssetPage(db, kodeParam, origin = '') {
   let bodyHtml = '';
   if (found) {
     const kLower = found.kondisi.toLowerCase();
-    const badgeColor = kLower === 'baik' ? '#10b981' : (kLower === 'rusak' ? '#f59e0b' : '#ef4444');
+    const badgeCls = kLower === 'baik' ? 'badge-success' : (kLower === 'rusak' ? 'badge-warning' : 'badge-danger');
     const safeHref = sanitizeSafeAssetUrl(found.foto);
     const fotoPreview = safeHref ? toPreviewImageUrl(safeHref, 's600') : '';
     const fotoSection = (safeHref && fotoPreview)
@@ -403,7 +403,7 @@ function renderPublicAssetPage(db, kodeParam, origin = '') {
       <div class="code-pill">${escapeHtml(found.kodeBarang)}</div>
       <h1>${escapeHtml(found.namaBarang)}</h1>
       <div class="badges">
-        <span class="badge" style="background:${badgeColor};">${escapeHtml(found.kondisi)}</span>
+        <span class="badge ${badgeCls}">${escapeHtml(found.kondisi)}</span>
         <span class="badge badge-loc">${escapeHtml(found.lokasi || '-')}</span>
       </div>
       <div class="details">
@@ -447,40 +447,76 @@ function renderPublicAssetPage(db, kodeParam, origin = '') {
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <script>
+    (function () {
+      var theme = 'light';
+      try { if (localStorage.getItem('color-scheme') === 'dark') theme = 'dark'; } catch (e) {}
+      document.documentElement.dataset.theme = theme;
+      document.querySelector('meta[name="color-scheme"]').content = theme;
+    })();
+  </script>
   <title>${pageTitle}</title>
   <link rel="icon" type="image/png" href="/uploads/logo_ppm.png">
   <link rel="apple-touch-icon" href="/uploads/logo_ppm.png">
+  <link rel="stylesheet" href="/vendor/fonts/sticker-fonts.css">
   ${socialMeta}
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
-    body { background: #f1f5f9; color: #0f172a; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
-    .card { width: 100%; max-width: 440px; background: #fff; border-radius: 16px; box-shadow: 0 10px 25px rgba(15,23,42,0.08); overflow: hidden; }
-    .header { background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff; padding: 18px 20px; text-align: center; }
-    .header small { opacity: 0.85; font-size: 12px; letter-spacing: 0.5px; text-transform: uppercase; }
-    .header div { font-weight: 700; font-size: 16px; margin-top: 4px; }
+    :root {
+      color-scheme: light;
+      --bg: #f8fafc; --surface: #ffffff; --subtle: #f1f5f9; --border: #e2e8f0;
+      --text: #0f172a; --muted: #475569;
+      --accent-soft: rgba(37, 99, 235, 0.10); --accent-border: rgba(37, 99, 235, 0.22); --accent-text: #1d4ed8;
+      --ok-bg: rgba(5, 150, 105, 0.12); --ok-bd: rgba(5, 150, 105, 0.24); --ok-tx: #047857;
+      --warn-bg: rgba(217, 119, 6, 0.13); --warn-bd: rgba(217, 119, 6, 0.26); --warn-tx: #b45309;
+      --bad-bg: rgba(225, 29, 72, 0.11); --bad-bd: rgba(225, 29, 72, 0.24); --bad-tx: #be123c;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b0f17; --surface: #131b26; --subtle: #1b2535; --border: #243247;
+      --text: #f1f5f9; --muted: #94a3b8;
+      --accent-soft: rgba(59, 130, 246, 0.16); --accent-border: rgba(96, 165, 250, 0.28); --accent-text: #60a5fa;
+      --ok-bg: rgba(34, 197, 94, 0.15); --ok-bd: rgba(74, 222, 128, 0.26); --ok-tx: #4ade80;
+      --warn-bg: rgba(245, 158, 11, 0.16); --warn-bd: rgba(251, 191, 36, 0.28); --warn-tx: #fbbf24;
+      --bad-bg: rgba(244, 63, 94, 0.16); --bad-bd: rgba(251, 113, 133, 0.28); --bad-tx: #fb7185;
+    }
+    :root[data-theme="light"] { color-scheme: light; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px; -webkit-font-smoothing: antialiased; }
+    .card { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14); overflow: hidden; }
+    .header { background: linear-gradient(135deg, #1e3a8a, #172554); color: #fff; padding: 18px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .header-logo { width: 42px; height: 42px; object-fit: contain; display: block; background: transparent; filter: drop-shadow(0 2px 8px rgba(0,0,0,0.3)); }
+    .header small { opacity: 0.86; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; }
+    .header div { font-weight: 700; font-size: 15px; line-height: 1.3; }
     .content { padding: 20px; text-align: center; }
-    .photo-box { width: 100%; height: 220px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; margin-bottom: 16px; display: flex; align-items: center; justify-content: center; }
+    .photo-box { width: 100%; height: 220px; background: var(--subtle); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 16px; display: flex; align-items: center; justify-content: center; }
     .photo-box img { width: 100%; height: 100%; object-fit: contain; }
-    .photo-placeholder { width: 100%; padding: 28px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; color: #94a3b8; font-size: 13px; margin-bottom: 16px; }
-    .code-pill { display: inline-block; background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 13px; padding: 4px 12px; border-radius: 999px; margin-bottom: 8px; }
-    h1 { font-size: 22px; color: #0f172a; margin-bottom: 12px; }
+    .photo-placeholder { width: 100%; padding: 28px; background: var(--subtle); border: 1px dashed var(--border); border-radius: 12px; color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+    .code-pill { display: inline-block; font-family: 'JetBrains Mono', ui-monospace, monospace; background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-text); font-weight: 700; font-size: 13px; padding: 4px 12px; border-radius: 6px; margin-bottom: 10px; }
+    h1 { font-size: 21px; color: var(--text); margin-bottom: 12px; line-height: 1.3; }
     .badges { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 18px; }
-    .badge { color: #fff; font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 999px; }
-    .badge-loc { background: #334155; }
-    .details { text-align: left; border-top: 1px solid #e2e8f0; padding-top: 14px; }
-    .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; gap: 12px; }
-    .row span { color: #64748b; }
-    .row strong { color: #0f172a; text-align: right; }
-    .not-found { padding: 24px 8px; color: #475569; }
-    .not-found h2 { color: #ef4444; margin-bottom: 8px; font-size: 20px; }
+    .badge { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; border: 1px solid transparent; }
+    .badge-success { background: var(--ok-bg); color: var(--ok-tx); border-color: var(--ok-bd); }
+    .badge-warning { background: var(--warn-bg); color: var(--warn-tx); border-color: var(--warn-bd); }
+    .badge-danger { background: var(--bad-bg); color: var(--bad-tx); border-color: var(--bad-bd); }
+    .badge-loc { background: var(--subtle); color: var(--text); border-color: var(--border); }
+    .details { text-align: left; border-top: 1px solid var(--border); padding-top: 14px; }
+    .row { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; gap: 12px; }
+    .row:last-child { border-bottom: none; }
+    .row span { color: var(--muted); }
+    .row strong { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+    .not-found { padding: 24px 8px; color: var(--muted); }
+    .not-found h2 { color: var(--bad-tx); margin-bottom: 8px; font-size: 20px; }
     .footer { padding: 14px 20px 20px; text-align: center; }
-    .btn { display: inline-block; width: 100%; text-decoration: none; background: #1e40af; color: #fff; font-weight: 600; font-size: 14px; padding: 12px 16px; border-radius: 10px; }
+    .btn { display: inline-block; width: 100%; text-decoration: none; background: #2563eb; color: #fff; font-weight: 600; font-size: 14px; padding: 12px 16px; border-radius: 10px; }
+    .btn:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
   </style>
 </head>
 <body>
-  <div class="card">
+  <main class="card">
     <div class="header">
+      <img src="/uploads/logo_ppm.png" alt="Logo PPM Bina Khoirul Insan" width="42" height="42" class="header-logo">
       <small>Detail Aset &amp; Inventaris</small>
       <div>${instansi}</div>
     </div>
@@ -488,7 +524,7 @@ function renderPublicAssetPage(db, kodeParam, origin = '') {
     <div class="footer">
       <a class="btn" href="/">Buka Dashboard Inventaris</a>
     </div>
-  </div>
+  </main>
 </body>
 </html>`;
 }
@@ -1747,7 +1783,7 @@ if (require.main === module) {
   const retryTimer = setInterval(runPeriodicTwoWaySync, 30_000);
   if (typeof retryTimer.unref === 'function') retryTimer.unref();
 
-  app.listen(PORT, HOST, () => {
+  const server = app.listen(PORT, HOST, () => {
     const lanIp = getLanIp();
     console.log('====================================================');
     console.log('  SISTEM INVENTARIS QR CODE - PPM BINA KHOIRUL INSAN');
@@ -1757,6 +1793,26 @@ if (require.main === module) {
     }
     console.log('====================================================');
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[Shutdown] Menerima ${signal}, menutup server & SQLite...`);
+    clearTimeout(startupPullTimer);
+    clearInterval(retryTimer);
+    server.close(() => {
+      try { app.locals.db.close(); } catch (_) {}
+      process.exit(0);
+    });
+    const forceTimer = setTimeout(() => {
+      try { app.locals.db.close(); } catch (_) {}
+      process.exit(1);
+    }, 5_000);
+    if (typeof forceTimer.unref === 'function') forceTimer.unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 module.exports = { createApp, getLanIp };

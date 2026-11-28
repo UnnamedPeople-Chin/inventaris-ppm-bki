@@ -2,9 +2,18 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Sistem Inventaris QR Code - PPM BKI</title>
-    <meta name="theme-color" content="#22337d">
+    <meta name="color-scheme" content="light">
+    <script>
+        (function () {
+            var theme = 'light';
+            try { if (localStorage.getItem('color-scheme') === 'dark') theme = 'dark'; } catch (e) {}
+            document.documentElement.dataset.theme = theme;
+            document.querySelector('meta[name="color-scheme"]').content = theme;
+        })();
+    </script>
+    <meta name="theme-color" content="#1e3a8a">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" type="image/png" href="/uploads/logo_ppm.png">
     <link rel="apple-touch-icon" href="/uploads/logo_ppm.png">
@@ -17,9 +26,10 @@
     <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-    <div id="initialLoader" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #ffffff; z-index: 9999; display: flex; align-items: center; justify-content: center; flex-direction: column;">
-        <div style="width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #4361ee; border-radius: 50%; animation: spin 1s linear infinite;"></div>
-        <p style="margin-top: 15px; font-family: 'Inter', sans-serif; color: #4361ee; font-weight: 600; font-size: 14px;">Memuat Sistem...</p>
+    <a href="#mainContent" class="skip-link">Lewati ke konten utama</a>
+    <div id="initialLoader" class="initial-loader">
+        <div class="initial-loader-spinner" aria-hidden="true"></div>
+        <p class="initial-loader-text">Memuat Sistem...</p>
     </div>
 
     <div class="toast-container" id="toastContainer" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -73,8 +83,8 @@
         
         <aside class="sidebar" id="sidebar">
             <div class="sidebar-header">
-                <div class="sidebar-brand"><img src="/uploads/logo_ppm.png" alt="Logo PPM" width="32" height="32" style="width:32px; height:32px; border-radius:8px; background:#fff; padding:2px; object-fit:contain; flex-shrink:0;"><span>ASET PPM BKI</span></div>
-                <button type="button" class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Perkecil sidebar"><i class="fas fa-bars" aria-hidden="true"></i></button>
+                <div class="sidebar-brand"><img src="/uploads/logo_ppm.png" alt="Logo PPM" width="34" height="34" class="sidebar-brand-logo"><span>ASET PPM BKI</span></div>
+                <button type="button" class="sidebar-toggle" onclick="toggleSidebar()" aria-controls="sidebar" aria-expanded="true" aria-label="Perkecil sidebar"><i class="fas fa-bars" aria-hidden="true"></i></button>
                 <button type="button" class="sidebar-close-mobile" onclick="closeMobileSidebar()" aria-label="Tutup menu"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
             
@@ -101,12 +111,12 @@
         </aside>
         <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar()" aria-hidden="true"></div>
 
-        <main class="main-content">
+        <main class="main-content" id="mainContent">
             <div class="topbar">
-                <button type="button" class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Buka menu">
+                <button type="button" class="sidebar-toggle" onclick="toggleSidebar()" aria-controls="sidebar" aria-expanded="false" aria-label="Buka menu">
                     <i class="fas fa-bars" aria-hidden="true"></i>
                 </button>
-                <img src="/uploads/logo_ppm.png" alt="" width="28" height="28" class="topbar-mobile-logo">
+                <img src="/uploads/logo_ppm.png" alt="" width="30" height="30" class="topbar-mobile-logo">
                 <h1 class="page-title" id="pageTitle">Dashboard</h1>
                 <div class="topbar-tools">
                     <div id="topbarSyncTools" style="display:none; align-items:center; gap:6px;">
@@ -123,6 +133,16 @@
                     </div>
                     <button type="button" class="topbar-tool-btn is-primary" id="btnInstallPwa" onclick="promptInstallPwa()" style="display:none;" aria-label="Install aplikasi ke layar utama" title="Install ASET PPM BKI ke layar utama">
                         <i class="fas fa-download" aria-hidden="true"></i> <span>Install App</span>
+                    </button>
+                    <button type="button" class="topbar-tool-btn theme-toggle-btn" id="btnThemeToggle" onclick="toggleColorScheme(event)" title="Ganti tema terang / gelap">
+                        <span class="theme-opt-dark">
+                            <i class="fas fa-moon" aria-hidden="true"></i>
+                            <span class="sr-only">Aktifkan mode gelap</span>
+                        </span>
+                        <span class="theme-opt-light">
+                            <i class="fas fa-sun" aria-hidden="true"></i>
+                            <span class="sr-only">Aktifkan mode terang</span>
+                        </span>
                     </button>
                 </div>
             </div>
@@ -185,11 +205,11 @@
                             <div style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
                                 <h3 style="font-size: 17px; font-weight: 700; color: var(--dark);">Distribusi Aset per Kategori &amp; Lokasi</h3>
                                 <div style="display: flex; gap: 8px;">
-                                    <select id="chartGroupMode" onchange="updateChartFromFilter()" style="padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 12px; background: #f8f9fa;">
+                                    <select id="chartGroupMode" class="chart-select" onchange="updateChartFromFilter()">
                                         <option value="kategori">Per Kategori</option>
                                         <option value="lokasi">Top 8 Lokasi / Divisi</option>
                                     </select>
-                                    <select id="chartFilter" onchange="updateChartFromFilter()" style="padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 12px; background: #f8f9fa;">
+                                    <select id="chartFilter" class="chart-select" onchange="updateChartFromFilter()">
                                         <option value="all">Semua Waktu</option>
                                     </select>
                                 </div>
@@ -246,19 +266,19 @@
                                 <span>data</span>
                             </div>
                             <div class="right-controls">
-                                <select class="table-filter" id="filterKategori" onchange="updateTableState('inventaris', 'kategori', this.value)">
+                                <select class="table-filter" id="filterKategori" aria-label="Filter kategori" onchange="updateTableState('inventaris', 'kategori', this.value)">
                                     <option value="all">Semua Kategori</option>
                                 </select>
-                                <select class="table-filter" id="filterLokasi" onchange="updateTableState('inventaris', 'lokasi', this.value)">
-                                    <option value="all">Semua Lokasi</option>
-                                </select>
-                                <select class="table-filter" id="filterKondisi" onchange="updateTableState('inventaris', 'kondisi', this.value)">
+                                <select class="table-filter" id="filterKondisi" aria-label="Filter kondisi" onchange="updateTableState('inventaris', 'kondisi', this.value)">
                                     <option value="all">Semua Kondisi</option>
                                     <option value="Baik">Kondisi: Baik</option>
                                     <option value="Rusak">Kondisi: Rusak</option>
                                     <option value="Hilang">Kondisi: Hilang</option>
                                 </select>
-                                <input type="text" class="table-search" id="searchInventaris" placeholder="Cari kode / nama / catatan..." oninput="updateTableState('inventaris', 'search', this.value)">
+                                <select class="table-filter" id="filterLokasi" aria-label="Filter lokasi" onchange="updateTableState('inventaris', 'lokasi', this.value)">
+                                    <option value="all">Semua Lokasi</option>
+                                </select>
+                                <input type="text" class="table-search" id="searchInventaris" aria-label="Cari inventaris" placeholder="Cari kode / nama / catatan..." oninput="updateTableState('inventaris', 'search', this.value)">
                                 <button class="btn btn-secondary btn-sm" type="button" id="btnResetFilter" onclick="resetInventarisFilters()" style="display: none;" title="Reset semua filter">
                                     <i class="fas fa-undo"></i> Reset
                                 </button>
@@ -367,42 +387,42 @@
                                 <button class="btn btn-secondary" type="button" onclick="document.getElementById('qrFileInput').click()">
                                     <i class="fas fa-image"></i> Foto / Upload QR
                                 </button>
-                                <button class="btn btn-primary" id="toggleScanMode" onclick="toggleScanMode()">
-                                    <i class="fas fa-camera"></i> Scan dengan Kamera
+                                <button class="btn btn-primary" type="button" id="toggleScanMode" onclick="toggleScanMode()">
+                                    <i class="fas fa-camera" aria-hidden="true"></i> Scan dengan Kamera
                                 </button>
                             </div>
                         </div>
                         
                         <div id="manualScanMode" style="padding: 40px; text-align: center;">
                             <div style="margin-bottom: 20px;">
-                                <i class="fas fa-keyboard" style="font-size: 48px; color: var(--primary); margin-bottom: 16px;"></i>
+                                <i class="fas fa-keyboard" style="font-size: 48px; color: var(--accent-text); margin-bottom: 16px;" aria-hidden="true"></i>
                                 <h3 style="margin-bottom: 8px;">Input Manual</h3>
                                 <p style="color: var(--gray); font-size: 14px;">Masukkan kode barang secara manual atau foto/upload gambar QR Code</p>
                             </div>
-                            <input type="text" class="form-control" id="scanInput" placeholder="Masukkan kode barang..." style="max-width: 400px; margin: 0 auto 20px;">
+                            <input type="text" class="form-control" id="scanInput" aria-label="Kode barang untuk scan manual" placeholder="Masukkan kode barang..." style="max-width: 400px; margin: 0 auto 20px;">
                             <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-                                <button class="btn btn-primary" onclick="scanQRCode()" style="min-width: 160px;">
-                                    <i class="fas fa-search"></i> Cari Barang
+                                <button class="btn btn-primary" type="button" onclick="scanQRCode()" style="min-width: 160px;">
+                                    <i class="fas fa-search" aria-hidden="true"></i> Cari Barang
                                 </button>
                                 <button class="btn btn-secondary" type="button" onclick="document.getElementById('qrFileInput').click()" style="min-width: 160px;">
-                                    <i class="fas fa-camera-retro"></i> Foto / Upload QR
+                                    <i class="fas fa-camera-retro" aria-hidden="true"></i> Foto / Upload QR
                                 </button>
                             </div>
                         </div>
                         
                         <div id="cameraScanMode" style="padding: 40px; text-align: center; display: none;">
                             <div style="margin-bottom: 20px;">
-                                <i class="fas fa-camera" style="font-size: 48px; color: var(--primary); margin-bottom: 16px;"></i>
+                                <i class="fas fa-camera" style="font-size: 48px; color: var(--accent-text); margin-bottom: 16px;" aria-hidden="true"></i>
                                 <h3 style="margin-bottom: 8px;">Scan dengan Kamera</h3>
                                 <p style="color: var(--gray); font-size: 14px;">Arahkan kamera ke QR Code</p>
                             </div>
                             <div id="qr-reader" style="max-width: 500px; margin: 0 auto 20px;"></div>
                             <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px;">
                                 <button class="btn btn-primary btn-sm" type="button" onclick="document.getElementById('qrFileInput').click()">
-                                    <i class="fas fa-camera-retro"></i> Ambil Foto / Pilih Gambar QR
+                                    <i class="fas fa-camera-retro" aria-hidden="true"></i> Ambil Foto / Pilih Gambar QR
                                 </button>
-                                <button class="btn btn-danger btn-sm" onclick="stopCamera()">
-                                    <i class="fas fa-stop"></i> Stop Kamera
+                                <button class="btn btn-danger btn-sm" type="button" onclick="stopCamera()">
+                                    <i class="fas fa-stop" aria-hidden="true"></i> Stop Kamera
                                 </button>
                             </div>
                             <div id="cameraStatus" style="margin-top: 20px; color: var(--gray); font-size: 14px;"></div>
@@ -444,7 +464,7 @@
                                             <i class="fas fa-trash"></i> Hapus Gambar
                                         </button>
                                     </div>
-                                    <div id="tplImageStatus" style="font-size: 12px; color: #64748b; margin-top: 8px;">Belum ada gambar kustom (memakai latar bawaan).</div>
+                                    <div id="tplImageStatus" class="muted-note" style="margin-top: 8px;">Belum ada gambar kustom (memakai latar bawaan).</div>
                                 </div>
 
                                 <div class="tpl-group">
@@ -474,7 +494,7 @@
 
                                     <div class="tpl-font-grid">
                                         <div>
-                                            <label for="tpl_font_family" style="font-size: 11px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Font Utama Stiker</label>
+                                            <label for="tpl_font_family" style="font-size: 11px; font-weight: 700; color: var(--gray); display: block; margin-bottom: 4px;">Font Utama Stiker</label>
                                             <select id="tpl_font_family" class="form-control" style="padding: 7px 9px; font-size: 12.5px;" onchange="onTplControlChange()">
                                                 <option value="Plus Jakarta Sans">Plus Jakarta Sans (Modern)</option>
                                                 <option value="Poppins">Poppins (Geometric)</option>
@@ -485,7 +505,7 @@
                                             </select>
                                         </div>
                                         <div>
-                                            <label for="tpl_kode_font" style="font-size: 11px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Font Khusus Kode</label>
+                                            <label for="tpl_kode_font" style="font-size: 11px; font-weight: 700; color: var(--gray); display: block; margin-bottom: 4px;">Font Khusus Kode</label>
                                             <select id="tpl_kode_font" class="form-control" style="padding: 7px 9px; font-size: 12.5px;" onchange="onTplControlChange()">
                                                 <option value="inherit">Ikuti Font Utama</option>
                                                 <option value="JetBrains Mono">JetBrains Mono</option>
@@ -497,7 +517,7 @@
                                         </div>
                                     </div>
 
-                                    <div style="padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #f1f5f9;">
+                                    <div style="padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border-color);">
                                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;">
                                             <label style="font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
                                                 <input type="checkbox" id="tpl_kode_show" checked onchange="onTplControlChange()"> Kode Aset
@@ -518,7 +538,7 @@
                                         <div class="tpl-range-row"><span>Lebar</span><input type="range" id="tpl_kode_width" min="20" max="96" step="1" oninput="onTplControlChange()"><strong id="val_tpl_kode_width">88%</strong></div>
                                     </div>
 
-                                    <div style="padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #f1f5f9;">
+                                    <div style="padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border-color);">
                                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;">
                                             <label style="font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
                                                 <input type="checkbox" id="tpl_nama_show" checked onchange="onTplControlChange()"> Nama Barang
@@ -567,7 +587,7 @@
                                     </div>
                                     <div class="form-grid" style="gap: 10px;">
                                         <div>
-                                            <label style="font-size: 11px; font-weight: 700; color: #64748b;">Kolom per Baris</label>
+                                            <label for="tpl_grid_cols" style="font-size: 11px; font-weight: 700; color: var(--gray);">Kolom per Baris</label>
                                             <select id="tpl_grid_cols" class="form-control" style="padding: 8px 10px; font-size: 13px;" onchange="onTplControlChange()">
                                                 <option value="2">2 Kolom (Besar)</option>
                                                 <option value="3">3 Kolom (Sedang)</option>
@@ -577,7 +597,7 @@
                                             </select>
                                         </div>
                                         <div>
-                                            <label style="font-size: 11px; font-weight: 700; color: #64748b;">Orientasi Kertas</label>
+                                            <label for="tpl_grid_orient" style="font-size: 11px; font-weight: 700; color: var(--gray);">Orientasi Kertas</label>
                                             <select id="tpl_grid_orient" class="form-control" style="padding: 8px 10px; font-size: 13px;" onchange="onTplControlChange()">
                                                 <option value="portrait" selected>A4 Portrait</option>
                                                 <option value="landscape">A4 Landscape</option>
@@ -590,7 +610,7 @@
                                         </label>
                                         <div style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
                                             <span>Jarak:</span>
-                                            <input type="number" id="tpl_grid_gap" value="4" min="0" max="20" style="width: 56px; padding: 4px 6px; border: 1px solid var(--border-color); border-radius: 6px;" onchange="onTplControlChange()"> mm
+                                            <input type="number" id="tpl_grid_gap" value="4" min="0" max="20" style="width: 56px; padding: 4px 6px; border: 1px solid var(--input-border); border-radius: 6px; background: var(--bg-input); color: var(--dark);" onchange="onTplControlChange()"> mm
                                         </div>
                                     </div>
                                 </div>
@@ -599,7 +619,7 @@
                             <div>
                                 <div class="tpl-panel" style="margin-bottom: 18px;">
                                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
-                                        <strong style="font-size: 14px; color: #1e293b;"><i class="fas fa-eye" style="color: var(--primary);"></i> Preview Live (Bisa Digeser Langsung)</strong>
+                                        <strong style="font-size: 14px; color: var(--dark);"><i class="fas fa-eye" style="color: var(--accent-text);"></i> Preview Live (Bisa Digeser Langsung)</strong>
                                         <select id="tplPreviewItemSelect" class="table-filter" style="max-width: 220px;" onchange="renderStickerPreviewStage()"></select>
                                     </div>
                                     <div class="tpl-stage-wrap">
@@ -617,7 +637,7 @@
 
                                 <div class="tpl-panel">
                                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
-                                        <strong style="font-size: 14px; color: #1e293b;"><i class="fas fa-tasks" style="color: var(--primary);"></i> Pilih Barang untuk Cetak Massal</strong>
+                                        <strong style="font-size: 14px; color: var(--dark);"><i class="fas fa-tasks" style="color: var(--accent-text);"></i> Pilih Barang untuk Cetak Massal</strong>
                                         <span id="tplSelectedBadge" class="badge badge-info">0 dipilih</span>
                                     </div>
                                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -774,8 +794,8 @@
                         <div class="table-header">
                             <h2 class="table-title">Manajemen Pengguna</h2>
                             <div class="table-actions">
-                                <button class="btn btn-primary" onclick="showAddUserModal()">
-                                    <i class="fas fa-plus"></i> Tambah Pengguna
+                                <button class="btn btn-primary" type="button" onclick="showAddUserModal()">
+                                    <i class="fas fa-plus" aria-hidden="true"></i> Tambah Pengguna
                                 </button>
                             </div>
                         </div>
@@ -851,26 +871,26 @@
                                     </div>
                                 </div>
 
-                                <hr style="margin: 30px 0; border: 0; border-top: 1px solid #e2e8f0;">
-                                <h3 style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 20px;">
-                                    <i class="fas fa-image" style="margin-right: 8px; color: var(--primary);" aria-hidden="true"></i>Pengaturan Logo
+                                <hr class="config-divider">
+                                <h3 class="config-section-title">
+                                    <i class="fas fa-image" style="margin-right: 8px; color: var(--accent-text);" aria-hidden="true"></i>Pengaturan Logo
                                 </h3>
                                 
                                 <div class="form-grid">
                                     <div class="form-group">
                                         <label class="form-label" for="conf_logo_kiri">Logo Kiri (Yayasan / Lembaga)</label>
                                         <div style="display: flex; gap: 15px; align-items: flex-start;">
-                                            <div style="width: 100px; height: 100px; border: 2px dashed #cbd5e1; border-radius: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #f8fafc;">
+                                            <div class="preview-box" style="width: 100px; height: 100px;">
                                                 <img id="preview_logo_kiri" src="" alt="Preview logo kiri" style="max-width: 100%; max-height: 100%; object-fit: contain; display: none;">
-                                                <span id="placeholder_logo_kiri" style="font-size: 10px; color: #64748b; text-align: center;">No Image</span>
+                                                <span id="placeholder_logo_kiri" style="font-size: 10px; color: var(--gray); text-align: center;">No Image</span>
                                             </div>
                                             <div style="flex: 1;">
-                                                <input type="text" class="form-control" id="conf_logo_kiri" name="logo_kiri" placeholder="URL Gambar..." readonly style="margin-bottom: 10px; font-size: 12px; color: #64748b;">
+                                                <input type="text" class="form-control" id="conf_logo_kiri" name="logo_kiri" placeholder="URL Gambar..." readonly style="margin-bottom: 10px; font-size: 12px; color: var(--gray);">
                                                 <input type="file" id="file_logo_kiri" accept="image/*" style="display: none;" onchange="handleFileSelect('kiri')">
                                                 <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('file_logo_kiri').click()">
                                                     <i class="fas fa-upload" aria-hidden="true"></i> Upload Logo Kiri
                                                 </button>
-                                                <p style="font-size: 11px; color: #be123c; margin-top: 5px; display:none;" id="loading_kiri">Mengupload...</p>
+                                                <p style="font-size: 11px; color: var(--danger-text); margin-top: 5px; display:none;" id="loading_kiri">Mengupload...</p>
                                             </div>
                                         </div>
                                     </div>
@@ -878,25 +898,25 @@
                                     <div class="form-group">
                                         <label class="form-label" for="conf_logo_kanan">Logo Kanan (Logo PPM)</label>
                                         <div style="display: flex; gap: 15px; align-items: flex-start;">
-                                            <div style="width: 100px; height: 100px; border: 2px dashed #cbd5e1; border-radius: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #f8fafc;">
+                                            <div class="preview-box" style="width: 100px; height: 100px;">
                                                 <img id="preview_logo_kanan" src="" alt="Preview logo kanan" style="max-width: 100%; max-height: 100%; object-fit: contain; display: none;">
-                                                <span id="placeholder_logo_kanan" style="font-size: 10px; color: #64748b; text-align: center;">No Image</span>
+                                                <span id="placeholder_logo_kanan" style="font-size: 10px; color: var(--gray); text-align: center;">No Image</span>
                                             </div>
                                             <div style="flex: 1;">
-                                                <input type="text" class="form-control" id="conf_logo_kanan" name="logo_kanan" placeholder="URL Gambar..." readonly style="margin-bottom: 10px; font-size: 12px; color: #64748b;">
+                                                <input type="text" class="form-control" id="conf_logo_kanan" name="logo_kanan" placeholder="URL Gambar..." readonly style="margin-bottom: 10px; font-size: 12px; color: var(--gray);">
                                                 <input type="file" id="file_logo_kanan" accept="image/*" style="display: none;" onchange="handleFileSelect('kanan')">
                                                 <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('file_logo_kanan').click()">
                                                     <i class="fas fa-upload" aria-hidden="true"></i> Upload Logo Kanan
                                                 </button>
-                                                <p style="font-size: 11px; color: #be123c; margin-top: 5px; display:none;" id="loading_kanan">Mengupload...</p>
+                                                <p style="font-size: 11px; color: var(--danger-text); margin-top: 5px; display:none;" id="loading_kanan">Mengupload...</p>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
 
-                                <hr style="margin: 30px 0; border: 0; border-top: 1px solid #e2e8f0;">
-                                <h3 style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 20px;">
-                                    <i class="fas fa-pen-nib" style="margin-right: 8px; color: var(--primary);" aria-hidden="true"></i>Pengaturan Tanda Tangan
+                                <hr class="config-divider">
+                                <h3 class="config-section-title">
+                                    <i class="fas fa-pen-nib" style="margin-right: 8px; color: var(--accent-text);" aria-hidden="true"></i>Pengaturan Tanda Tangan
                                 </h3>
 
                                 <div class="form-grid">
@@ -932,9 +952,9 @@
                                 </div>
                             </form>
 
-                            <hr style="margin: 32px 0; border: 0; border-top: 1px solid #e2e8f0;">
-                            <h3 style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 14px;">
-                                <i class="fas fa-table" style="margin-right: 8px; color: #047857;" aria-hidden="true"></i>Sinkronisasi Google Sheets (API Resmi - Auto-Sync 2 Arah)
+                            <hr class="config-divider">
+                            <h3 class="config-section-title">
+                                <i class="fas fa-table" style="margin-right: 8px; color: var(--success-text);" aria-hidden="true"></i>Sinkronisasi Google Sheets (API Resmi - Auto-Sync 2 Arah)
                             </h3>
 
                             <div class="sync-card">
@@ -943,11 +963,11 @@
                                         <span id="syncConfigBadge" class="badge badge-warning">Belum Dikonfigurasi</span>
                                         <span id="syncPendingBadge" class="badge badge-info">0 pending</span>
                                     </div>
-                                    <div style="font-size: 12px; color: #64748b;">
+                                    <div class="muted-note">
                                         Sync terakhir: <strong id="syncLastAt">-</strong>
                                     </div>
                                 </div>
-                                <div id="syncLastError" style="display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 12px;"></div>
+                                <div id="syncLastError" class="sync-error-banner"></div>
 
                                 <div class="form-grid">
                                     <div class="form-group">
@@ -955,7 +975,7 @@
                                         <input type="text" class="form-control" id="sync_spreadsheet_id" placeholder="Tempel ID atau URL Google Sheets...">
                                     </div>
                                     <div class="form-group" style="display: flex; align-items: flex-end; padding-bottom: 8px;">
-                                        <label for="sync_auto_sync" style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: #1e293b;">
+                                        <label for="sync_auto_sync" style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--dark);">
                                             <input type="checkbox" id="sync_auto_sync" style="width: 18px; height: 18px;">
                                             Auto-Sync 2 Arah Web &lt;-&gt; Google Sheets (cek tiap 30 detik)
                                         </label>
@@ -964,8 +984,8 @@
 
                                 <div class="sync-email-box">
                                     <div>
-                                        <div style="font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase;">Email Service Account (Share Google Sheet ke email ini sebagai Editor)</div>
-                                        <div id="sync_client_email" style="font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px; word-break: break-all;">Belum ada file Service Account JSON</div>
+                                        <div style="font-size: 11px; font-weight: 700; color: var(--gray); text-transform: uppercase;">Email Service Account (Share Google Sheet ke email ini sebagai Editor)</div>
+                                        <div id="sync_client_email" style="font-size: 13px; font-weight: 700; color: var(--dark); margin-top: 2px; word-break: break-all;">Belum ada file Service Account JSON</div>
                                     </div>
                                     <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                                         <button type="button" class="btn btn-secondary btn-sm" onclick="copyServiceAccountEmail()">
@@ -995,20 +1015,20 @@
                                         <i class="fas fa-cloud-download-alt"></i> Tarik dari Sheets
                                     </button>
                                 </div>
-                                <p style="font-size: 12px; color: #64748b; margin-top: 10px;">
+                                <p class="muted-note" style="margin-top: 10px;">
                                     Panduan lengkap bikin Service Account JSON (gratis, ~3 menit) ada di file <code>PANDUAN_GOOGLE_SHEETS.md</code>.
                                 </p>
                             </div>
 
-                            <hr style="margin: 32px 0; border: 0; border-top: 1px solid #e2e8f0;">
-                            <h3 style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 14px;">
-                                <i class="fas fa-database" style="margin-right: 8px; color: var(--primary);"></i>Backup, Restore &amp; Akses LAN
+                            <hr class="config-divider">
+                            <h3 class="config-section-title">
+                                <i class="fas fa-database" style="margin-right: 8px; color: var(--accent-text);"></i>Backup, Restore &amp; Akses LAN
                             </h3>
 
                             <div class="lan-box">
                                 <div>
-                                    <div style="font-size: 12px; font-weight: 700; color: #1e40af; text-transform: uppercase;">Alamat Akses dari HP (Satu WiFi / LAN)</div>
-                                    <div id="lanAccessUrl" style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;">http://localhost:3000</div>
+                                    <div style="font-size: 12px; font-weight: 700; color: var(--accent-text); text-transform: uppercase;">Alamat Akses dari HP (Satu WiFi / LAN)</div>
+                                    <div id="lanAccessUrl" class="asset-code" style="font-size: 14px; font-weight: 700; color: var(--dark); margin-top: 2px;">http://localhost:3000</div>
                                 </div>
                                 <button type="button" class="btn btn-secondary btn-sm" onclick="copyLanUrl()">
                                     <i class="fas fa-copy"></i> Salin URL LAN
@@ -1027,7 +1047,7 @@
                                     <i class="fas fa-upload"></i> Restore JSON / Import Excel (.xlsx)
                                 </button>
                             </div>
-                            <p style="font-size: 12px; color: #64748b; margin-top: 10px;">
+                            <p class="muted-note" style="margin-top: 10px;">
                                 Mendukung file backup <code>.json</code> atau file master <code>databse.xlsx</code> (sheet Inventaris, Users, Log, Config).
                             </p>
                         </div>
@@ -1076,9 +1096,9 @@
                         <div class="form-group" style="grid-column: span 2;">
                             <label class="form-label" for="fileFotoInput"><i class="fas fa-camera" aria-hidden="true"></i> Foto Barang</label>
                             <div style="display: flex; gap: 15px; align-items: flex-start;">
-                                <div style="width: 80px; height: 80px; border: 2px dashed #cbd5e1; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #f8fafc;">
+                                <div class="preview-box" style="width: 80px; height: 80px;">
                                     <img id="previewFotoBarang" src="" alt="Preview foto barang" style="width: 100%; height: 100%; object-fit: cover; display: none;">
-                                    <span id="placeholderFoto" style="font-size: 10px; color: #64748b; text-align: center;">No Img</span>
+                                    <span id="placeholderFoto" style="font-size: 10px; color: var(--gray); text-align: center;">No Img</span>
                                 </div>
                                 <div style="flex: 1;">
                                     <input type="file" id="fileFotoInput" accept="image/*" style="display: none;" onchange="handleInventoryFile()">
@@ -1088,8 +1108,8 @@
                                     <button type="button" class="btn btn-danger btn-sm" aria-label="Hapus foto barang" onclick="clearInventoryFile()" id="btnHapusFoto" style="display: none; margin-left: 5px;">
                                         <i class="fas fa-trash" aria-hidden="true"></i>
                                     </button>
-                                    <p style="font-size: 11px; color: #64748b; margin-top: 5px;">Format: JPG/PNG/WebP (otomatis dikompresi biar ringan).</p>
-                                    <p id="uploadStatus" style="font-size: 11px; color: #1d4ed8; display: none;">Mengupload...</p>
+                                    <p style="font-size: 11px; color: var(--gray); margin-top: 5px;">Format: JPG/PNG/WebP (otomatis dikompresi biar ringan).</p>
+                                    <p id="uploadStatus" style="font-size: 11px; color: var(--accent-text); display: none;">Mengupload...</p>
                                 </div>
                             </div>
                         </div>
@@ -1116,9 +1136,9 @@
                             <label class="form-label" for="kodeBarang" style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
                                 <span>
                                     <i class="fas fa-barcode" aria-hidden="true"></i> Kode Barang
-                                    <span id="kodeModeBadge" style="font-size: 10px; font-weight: 700; background: #dcfce7; color: #15803d; padding: 2px 7px; border-radius: 999px; margin-left: 4px; text-transform: none;">Otomatis</span>
+                                    <span id="kodeModeBadge" style="font-size: 10px; font-weight: 700; background: var(--success-soft); color: var(--success-text); padding: 2px 7px; border-radius: 6px; margin-left: 4px; text-transform: none;">Otomatis</span>
                                 </span>
-                                <button type="button" id="btnToggleKodeMode" onclick="toggleKodeManualMode()" style="border: none; background: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; cursor: pointer;">
+                                <button type="button" id="btnToggleKodeMode" onclick="toggleKodeManualMode()" style="border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; cursor: pointer;">
                                     <i class="fas fa-pen" aria-hidden="true"></i> Edit Manual
                                 </button>
                             </label>
@@ -1231,7 +1251,7 @@
                         <label class="form-label" for="userPassword"><i class="fas fa-key" aria-hidden="true"></i> Password</label>
                         <div style="position: relative; display: flex; align-items: center;">
                             <input type="password" class="form-control" id="userPassword" autocomplete="new-password" style="padding-right: 44px;" required placeholder="Isi untuk ubah password">
-                            <button type="button" id="toggleUserPasswordBtn" aria-label="Tampilkan password" onclick="toggleUserPasswordVisibility()" style="position: absolute; right: 8px; border: none; background: transparent; color: #64748b; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                            <button type="button" id="toggleUserPasswordBtn" aria-label="Tampilkan password" onclick="toggleUserPasswordVisibility()" style="position: absolute; right: 8px; border: none; background: transparent; color: var(--gray); width: 32px; height: 32px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
                                 <i class="fas fa-eye" aria-hidden="true"></i>
                             </button>
                         </div>
@@ -1277,6 +1297,8 @@
 
 
 
+<script src="/vendor/html2canvas.min.js"></script>
+<script src="/ink-bleed.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

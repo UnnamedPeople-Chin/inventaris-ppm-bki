@@ -548,6 +548,8 @@ async function runTests() {
       '/vendor/chart.umd.min.js',
       '/vendor/sweetalert2.all.min.js',
       '/vendor/html5-qrcode.min.js',
+      '/vendor/html2canvas.min.js',
+      '/ink-bleed.js',
       '/vendor/fontawesome/css/all.min.css',
       '/vendor/fontawesome/webfonts/fa-solid-900.woff2',
       '/vendor/fontawesome/webfonts/fa-solid-900.ttf',

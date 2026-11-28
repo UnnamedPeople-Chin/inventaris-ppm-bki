@@ -1,14 +1,17 @@
-const CACHE_NAME = 'aset-ppm-bki-v3';
+const CACHE_NAME = 'aset-ppm-bki-v7';
 const STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/app.css',
   '/app.js',
+  '/ink-bleed.js',
+  '/vendor/html2canvas.min.js',
   '/uploads/logo_ppm.png',
   '/uploads/logo_ppm.jpeg',
   '/uploads/depan_ppm_landscape.jpg',
   '/vendor/fontawesome/css/all.min.css',
   '/vendor/fonts/sticker-fonts.css',
   '/vendor/fonts/plus-jakarta-sans-400-800.woff2',
+  '/vendor/fonts/jetbrains-mono-400-800.woff2',
   '/vendor/chart.umd.min.js',
   '/vendor/sweetalert2.all.min.js',
   '/vendor/html5-qrcode.min.js'
@@ -35,10 +38,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname === '/' || url.pathname === '/app.css' || url.pathname === '/app.js' || req.mode === 'navigate') {
+  if (url.pathname.startsWith('/api/') || url.pathname === '/' || url.pathname === '/app.css' || url.pathname === '/app.js' || url.pathname === '/ink-bleed.js' || req.mode === 'navigate') {
     event.respondWith(
       fetch(req).then((res) => {
-        if (res && res.ok && (url.pathname === '/app.css' || url.pathname === '/app.js')) {
+        if (res && res.ok && (url.pathname === '/app.css' || url.pathname === '/app.js' || url.pathname === '/ink-bleed.js')) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
         }

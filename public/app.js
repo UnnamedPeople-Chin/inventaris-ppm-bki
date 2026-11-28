@@ -555,6 +555,9 @@
                 }
 
                 if (isRefresh) showToast('Data berhasil diperbarui', 'success');
+                if (window.InkBleed && window.InkBleed.invalidate) {
+                    window.InkBleed.invalidate(350);
+                }
             } else {
                 showToast((result && result.message) || 'Gagal memuat data sistem', 'error');
             }
@@ -673,12 +676,23 @@
     // 4. NAVIGASI & SIDEBAR
     // ==========================================
 
+    function syncSidebarExpandedAria() {
+        const sidebar = document.getElementById('sidebar');
+        if (!sidebar) return;
+        const isMobile = window.matchMedia('(max-width: 768px)').matches;
+        const expanded = isMobile ? sidebar.classList.contains('active') : !sidebar.classList.contains('collapsed');
+        document.querySelectorAll('.sidebar-toggle').forEach(btn => {
+            btn.setAttribute('aria-expanded', String(expanded));
+        });
+    }
+
     function closeMobileSidebar() {
         const sidebar = document.getElementById('sidebar');
         const backdrop = document.getElementById('sidebarBackdrop');
         if (sidebar) sidebar.classList.remove('active');
         if (backdrop) backdrop.classList.remove('active');
         document.body.style.overflow = '';
+        syncSidebarExpandedAria();
     }
 
     function toggleSidebar() {
@@ -693,6 +707,7 @@
         } else {
             sidebar.classList.toggle('collapsed');
         }
+        syncSidebarExpandedAria();
     }
 
     function closeSidebarOnOutsideClick() {
@@ -770,7 +785,7 @@
         };
 
         const titleMap = {
-            'dashboard': 'Dashboard Utama',
+            'dashboard': 'Dashboard',
             'inventaris': 'Data Inventaris',
             'scan': 'Scan QR Code',
             'template': 'Template Stiker QR Otomatis',
@@ -782,6 +797,7 @@
         const targetId = pageMap[page];
         if (document.getElementById(targetId)) {
             document.getElementById('pageTitle').textContent = titleMap[page];
+            document.title = `${titleMap[page]} - ASET PPM BKI`;
             document.getElementById(targetId).classList.remove('hidden');
             if (page === 'dashboard') {
                 requestAnimationFrame(() => {
@@ -794,6 +810,9 @@
         if (page === 'scan') resetScanPage();
         renderCurrentPageContent(page);
         refreshPageData(page);
+        if (window.InkBleed && window.InkBleed.invalidate) {
+            window.InkBleed.invalidate(300);
+        }
     }
 
     async function refreshPageData(page) {
@@ -941,7 +960,7 @@
         }
     }
 
-    function updateChartFromFilter() {
+    function updateChartFromFilter(skipAnimation) {
         const filterYear = document.getElementById('chartFilter').value;
         const groupModeEl = document.getElementById('chartGroupMode');
         const groupMode = groupModeEl ? groupModeEl.value : 'kategori';
@@ -958,14 +977,25 @@
             else if (item.kondisi === 'Rusak') stats.barangRusak += qty;
             else if (item.kondisi === 'Hilang') stats.barangHilang += qty;
         });
-        renderChart(stats);
-        renderCategoryChart(data, groupMode);
+        renderChart(stats, 0, Boolean(skipAnimation));
+        renderCategoryChart(data, groupMode, 0, Boolean(skipAnimation));
     }
 
-    function renderCategoryChart(data, groupMode, retryCount) {
+    function resolveChartThemeColors() {
+        const isDark = document.documentElement.dataset.theme === 'dark';
+        const card = document.querySelector('.chart-section');
+        const cardStyle = card ? getComputedStyle(card) : null;
+        return {
+            surface: (cardStyle && cardStyle.backgroundColor) || (isDark ? '#131b26' : '#ffffff'),
+            border: 'rgba(148, 163, 184, 0.22)',
+            text: isDark ? '#94a3b8' : '#64748b'
+        };
+    }
+
+    function renderCategoryChart(data, groupMode, retryCount, skipAnimation) {
         retryCount = retryCount || 0;
         if (typeof Chart === 'undefined') {
-            if (retryCount < 25) setTimeout(() => renderCategoryChart(data, groupMode, retryCount + 1), 300);
+            if (retryCount < 25) setTimeout(() => renderCategoryChart(data, groupMode, retryCount + 1, skipAnimation), 300);
             return;
         }
         const canvas = document.getElementById('categoryChart');
@@ -987,6 +1017,10 @@
         let sortedKeys = Object.keys(groups).sort((a, b) => groups[b].total - groups[a].total);
         if (groupMode === 'lokasi') sortedKeys = sortedKeys.slice(0, 8);
 
+        const chartTheme = resolveChartThemeColors();
+        const tickColor = chartTheme.text;
+        const gridColor = chartTheme.border;
+
         categoryChart = new Chart(ctx, {
             type: 'bar',
             data: {
@@ -995,19 +1029,19 @@
                     {
                         label: 'Baik',
                         data: sortedKeys.length ? sortedKeys.map(k => groups[k].baik) : [0],
-                        backgroundColor: 'rgba(6, 214, 160, 0.85)',
+                        backgroundColor: 'rgba(16, 185, 129, 0.86)',
                         borderRadius: 6
                     },
                     {
                         label: 'Rusak',
                         data: sortedKeys.length ? sortedKeys.map(k => groups[k].rusak) : [0],
-                        backgroundColor: 'rgba(245, 158, 11, 0.85)',
+                        backgroundColor: 'rgba(245, 158, 11, 0.88)',
                         borderRadius: 6
                     },
                     {
                         label: 'Hilang',
                         data: sortedKeys.length ? sortedKeys.map(k => groups[k].hilang) : [0],
-                        backgroundColor: 'rgba(239, 71, 111, 0.85)',
+                        backgroundColor: 'rgba(244, 63, 94, 0.86)',
                         borderRadius: 6
                     }
                 ]
@@ -1015,25 +1049,30 @@
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: skipAnimation ? false : undefined,
                 plugins: {
-                    legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } }
+                    legend: { position: 'top', labels: { color: tickColor, boxWidth: 12, font: { size: 11 } } }
                 },
                 scales: {
-                    x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11 } } },
-                    y: { stacked: true, beginAtZero: true, grid: { borderDash: [4, 4] } }
+                    x: { stacked: true, grid: { display: false }, ticks: { color: tickColor, font: { size: 11 } } },
+                    y: { stacked: true, beginAtZero: true, grid: { color: gridColor, borderDash: [4, 4] }, ticks: { color: tickColor, font: { size: 11 } } }
                 }
             }
         });
     }
 
-    function renderChart(stats, retryCount) {
+    function renderChart(stats, retryCount, skipAnimation) {
         retryCount = retryCount || 0;
         if (typeof Chart === 'undefined') {
-            if (retryCount < 25) setTimeout(() => renderChart(stats, retryCount + 1), 300);
+            if (retryCount < 25) setTimeout(() => renderChart(stats, retryCount + 1, skipAnimation), 300);
             return;
         }
         const ctx = document.getElementById('inventoryChart').getContext('2d');
         if (inventoryChart) inventoryChart.destroy();
+
+        const chartTheme = resolveChartThemeColors();
+        const legendColor = chartTheme.text;
+        const emptyColor = chartTheme.border;
 
         const total = (stats.barangBaik || 0) + (stats.barangRusak || 0) + (stats.barangHilang || 0);
         inventoryChart = new Chart(ctx, {
@@ -1044,18 +1083,19 @@
                     label: 'Unit Barang',
                     data: total > 0 ? [stats.barangBaik, stats.barangRusak, stats.barangHilang] : [1, 0, 0],
                     backgroundColor: total > 0
-                        ? ['rgba(6, 214, 160, 0.88)', 'rgba(245, 158, 11, 0.88)', 'rgba(239, 71, 111, 0.88)']
-                        : ['#e2e8f0', '#e2e8f0', '#e2e8f0'],
-                    borderColor: '#ffffff',
-                    borderWidth: 2
+                        ? ['rgba(16, 185, 129, 0.88)', 'rgba(245, 158, 11, 0.90)', 'rgba(244, 63, 94, 0.88)']
+                        : [emptyColor, emptyColor, emptyColor],
+                    borderWidth: 0,
+                    spacing: 2
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: skipAnimation ? false : undefined,
                 cutout: '62%',
                 plugins: {
-                    legend: { position: 'bottom', labels: { padding: 16, boxWidth: 12, font: { size: 12 } } }
+                    legend: { position: 'bottom', labels: { color: legendColor, padding: 16, boxWidth: 12, font: { size: 12 } } }
                 }
             }
         });
@@ -1361,11 +1401,11 @@
             html: `
                 <div style="text-align:left; display:flex; flex-direction:column; gap:12px; margin-top:8px;">
                     <div>
-                        <label for="bulkLokasiInput" style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">Lokasi Baru (kosongkan jika tidak diubah)</label>
+                        <label for="bulkLokasiInput" style="display:block; font-size:12px; font-weight:700; color:var(--dark); margin-bottom:4px;">Lokasi Baru (kosongkan jika tidak diubah)</label>
                         <input id="bulkLokasiInput" list="lokasiDatalist" class="form-control" placeholder="Contoh: ALMARI DIVOR / Aula / Kantor PPM">
                     </div>
                     <div>
-                        <label for="bulkKondisiInput" style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">Kondisi Baru (opsional)</label>
+                        <label for="bulkKondisiInput" style="display:block; font-size:12px; font-weight:700; color:var(--dark); margin-bottom:4px;">Kondisi Baru (opsional)</label>
                         <select id="bulkKondisiInput" class="form-control">
                             <option value="">-- Tidak diubah --</option>
                             <option value="Baik">Baik</option>
@@ -2469,24 +2509,24 @@
         const { value: formValues } = await Swal.fire({
             title: `Pecah Kondisi: ${escHtml(item.namaBarang)}`,
             html: `
-                <div style="text-align:left; font-size:13px; color:#475569; margin-bottom:10px;">
+                <div style="text-align:left; font-size:13px; color:var(--gray); margin-bottom:10px;">
                     Saat ini: <strong>${escHtml(item.jumlah)} unit</strong> (${escHtml(item.kondisi)}). Unit yang dipisah akan dibuatkan kode baru otomatis agar angka dashboard akurat.
                 </div>
                 <div style="text-align:left; display:flex; flex-direction:column; gap:10px;">
                     <div>
-                        <label for="splitQtyInput" style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">Jumlah unit yang dipisah (1 - ${maxSplit})</label>
+                        <label for="splitQtyInput" style="display:block; font-size:12px; font-weight:700; color:var(--dark); margin-bottom:4px;">Jumlah unit yang dipisah (1 - ${maxSplit})</label>
                         <input id="splitQtyInput" type="number" class="form-control" min="1" max="${maxSplit}" value="1">
                     </div>
                     <div>
-                        <label for="splitKondisiInput" style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">Kondisi untuk unit yang dipisah</label>
+                        <label for="splitKondisiInput" style="display:block; font-size:12px; font-weight:700; color:var(--dark); margin-bottom:4px;">Kondisi untuk unit yang dipisah</label>
                         <select id="splitKondisiInput" class="form-control">${optionsHtml}</select>
                     </div>
                     <div>
-                        <label for="splitCatatanBaru" style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">Catatan unit baru</label>
+                        <label for="splitCatatanBaru" style="display:block; font-size:12px; font-weight:700; color:var(--dark); margin-bottom:4px;">Catatan unit baru</label>
                         <input id="splitCatatanBaru" type="text" class="form-control" value="${escHtml(item.catatan || ('Pecahan dari ' + item.kodeBarang))}">
                     </div>
                     <div>
-                        <label for="splitCatatanSisa" style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">Catatan unit sisa (${escHtml(item.kondisi)})</label>
+                        <label for="splitCatatanSisa" style="display:block; font-size:12px; font-weight:700; color:var(--dark); margin-bottom:4px;">Catatan unit sisa (${escHtml(item.kondisi)})</label>
                         <input id="splitCatatanSisa" type="text" class="form-control" placeholder="Kosongkan bila unit sisa normal" value="">
                     </div>
                 </div>
@@ -2591,15 +2631,15 @@
         Swal.fire({
             title: 'Hapus Barang?',
             html: `Apakah Anda yakin ingin menghapus:<br>
-                   <div style="margin: 10px 0; font-size: 16px; font-weight: 700; color: #1e293b;">
+                   <div style="margin: 10px 0; font-size: 16px; font-weight: 700; color: var(--dark);">
                        ${escHtml(item.kodeBarang)} - ${escHtml(item.namaBarang)}
                    </div>
-                   <small style="color: #64748b;">Data yang dihapus tidak dapat dikembalikan!</small>`,
+                   <small style="color: var(--gray);">Data yang dihapus tidak dapat dikembalikan!</small>`,
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonColor: '#ef476f',
+            confirmButtonColor: '#be123c',
             cancelButtonColor: '#64748b',
-            confirmButtonText: 'Ya, Hapus!',
+            confirmButtonText: 'Hapus Barang',
             cancelButtonText: 'Batal'
         }).then(async (result) => {
             if (result.isConfirmed) {
@@ -2833,14 +2873,14 @@
         Swal.fire({
             title: 'Hapus Pengguna?',
             html: `Apakah Anda yakin ingin menghapus akses untuk:<br>
-                   <div style="margin: 10px 0; font-size: 18px; font-weight: 700; color: #1e293b;">${escHtml(user.nama)}</div>
-                   <span style="color: #64748b; font-size: 14px;">Username: @${escHtml(user.username)}</span><br><br>
-                   <small style="color: #ef476f;">Tindakan ini tidak dapat dibatalkan!</small>`,
+                   <div style="margin: 10px 0; font-size: 18px; font-weight: 700; color: var(--dark);">${escHtml(user.nama)}</div>
+                   <span style="color: var(--gray); font-size: 14px;">Username: @${escHtml(user.username)}</span><br><br>
+                   <small style="color: var(--danger-text);">Tindakan ini tidak dapat dibatalkan!</small>`,
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonColor: '#ef476f',
+            confirmButtonColor: '#be123c',
             cancelButtonColor: '#64748b',
-            confirmButtonText: 'Ya, Hapus User',
+            confirmButtonText: 'Hapus Pengguna',
             cancelButtonText: 'Batal'
         }).then(async (result) => {
             if (result.isConfirmed) {
@@ -3063,7 +3103,7 @@
                 const imgUrl = resolvePreviewUrl(safeHref, 's500');
                 if (imgUrl) {
                     imageHtml = `
-                        <div style="width: 100%; height: 200px; border-radius: 12px; overflow: hidden; margin-bottom: 15px; border: 1px solid #eee;">
+                        <div style="width: 100%; height: 200px; border-radius: 12px; overflow: hidden; margin-bottom: 15px; border: 1px solid var(--border-color); background: var(--bg-subtle);">
                             <a href="${escHtml(safeHref)}" target="_blank" rel="noopener noreferrer" aria-label="Buka foto ${escHtml(item.namaBarang)}" style="display: block; width: 100%; height: 100%;">
                                 <img src="${escHtml(imgUrl)}" alt="Foto ${escHtml(item.namaBarang)}" style="width: 100%; height: 100%; object-fit: contain;">
                             </a>
@@ -3077,11 +3117,11 @@
                 : '';
 
             resultDiv.innerHTML = `
-                <div class="stat-card" style="max-width: 500px; margin: 0 auto; border-left: 5px solid var(--primary);">
+                <div class="stat-card" style="max-width: 500px; margin: 0 auto; border-left: 4px solid var(--primary);">
                     <div class="stat-body" style="flex-direction: column; align-items: center; text-align: center;">
                         ${imageHtml}
                         <div class="stat-info" style="width: 100%;">
-                            <span class="stat-title">${escHtml(item.kodeBarang)}</span>
+                            <span class="stat-title asset-code">${escHtml(item.kodeBarang)}</span>
                             <h3 class="stat-value" style="font-size: 24px;">${escHtml(item.namaBarang)}</h3>
                             <div style="margin-top: 10px;">
                                 <span class="badge badge-${badgeClass}">${escHtml(item.kondisi)}</span>
@@ -3092,7 +3132,7 @@
                             </div>
                         </div>
                     </div>
-                    <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #eee;">
+                    <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border-color);">
                         <p><strong>Pengadaan:</strong> ${escHtml(item.tahun || '-')} ${escHtml(item.bulan || '')}</p>
                         <p><strong>Kategori:</strong> ${escHtml(item.kategori)}</p>
                         <p><strong>Jumlah:</strong> ${escHtml(item.jumlah)}</p>
@@ -3100,8 +3140,8 @@
                         <p><strong>Update Terakhir:</strong> ${escHtml(formatDateID(item.updatedDate))}</p>
 
                         <div class="scan-opname-box">
-                            <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 8px;">
-                                <i class="fas fa-clipboard-check" style="color: var(--primary);"></i> Catat Stock Opname / Cek Kondisi
+                            <div style="font-size: 12px; font-weight: 700; color: var(--dark); margin-bottom: 8px;">
+                                <i class="fas fa-clipboard-check" style="color: var(--accent-text);"></i> Catat Stock Opname / Cek Kondisi
                             </div>
                             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                                 <select id="scanOpnameKondisi" class="form-control" style="flex: 1; min-width: 120px; padding: 8px 10px; font-size: 13px;">
@@ -3611,9 +3651,9 @@
             return `
                 <label class="tpl-picker-item">
                     <input type="checkbox" ${checked} onchange="toggleTemplateItem('${escHtml(item.id)}', this.checked)">
-                    <span style="font-weight: 700; color: #1d4ed8; min-width: 72px;">${escHtml(item.kodeBarang)}</span>
-                    <span style="flex: 1; font-weight: 600; color: #0f172a;">${escHtml(item.namaBarang)}</span>
-                    <span style="font-size: 11px; color: #64748b;">${escHtml(item.lokasi || '-')}</span>
+                    <span class="asset-code" style="font-weight: 700; color: var(--accent-text); min-width: 78px;">${escHtml(item.kodeBarang)}</span>
+                    <span style="flex: 1; font-weight: 600; color: var(--dark);">${escHtml(item.namaBarang)}</span>
+                    <span style="font-size: 11px; color: var(--gray);">${escHtml(item.lokasi || '-')}</span>
                 </label>
             `;
         }).join('');
@@ -3951,6 +3991,107 @@
                 event.preventDefault();
                 first.focus();
             }
+        }
+    });
+
+    // ==========================================
+    // COLOR SCHEME TOGGLE + WEBGL2 INK-BLEED TRANSITION
+    // ==========================================
+    const _reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    let _themeFadeTimer = 0;
+
+    // Light is the default theme. Dark only applies after the user picks it.
+    function getSystemColorScheme() {
+        return 'light';
+    }
+
+    function getStoredColorScheme() {
+        try {
+            const val = localStorage.getItem('color-scheme');
+            return (val === 'light' || val === 'dark') ? val : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function applyColorSchemeState(scheme) {
+        const root = document.documentElement;
+        const meta = document.querySelector('meta[name="color-scheme"]');
+        if (scheme === 'light' || scheme === 'dark') {
+            root.dataset.theme = scheme;
+            if (meta) meta.content = scheme;
+        } else {
+            root.dataset.theme = 'light';
+            if (meta) meta.content = 'light';
+        }
+        const effective = scheme || getSystemColorScheme();
+        const btn = document.getElementById('btnThemeToggle');
+        if (btn) btn.setAttribute('aria-pressed', String(effective === 'dark'));
+    }
+
+    function refreshThemeCharts() {
+        if (typeof updateChartFromFilter === 'function' && (categoryChart || inventoryChart)) {
+            requestAnimationFrame(() => {
+                try { updateChartFromFilter(true); } catch (_) {}
+            });
+        }
+    }
+
+    function getInkOrigin(event) {
+        if (event && event.detail > 0 && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+            return { x: event.clientX, y: event.clientY };
+        }
+        const btn = document.getElementById('btnThemeToggle');
+        if (btn) {
+            const r = btn.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) {
+                return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            }
+        }
+        return { x: window.innerWidth - 36, y: 28 };
+    }
+
+    function toggleColorScheme(event) {
+        const currentRendered = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+        const target = currentRendered === 'dark' ? 'light' : 'dark';
+        const sys = getSystemColorScheme();
+        const nextStored = target !== sys ? target : null;
+        try {
+            if (nextStored) localStorage.setItem('color-scheme', nextStored);
+            else localStorage.removeItem('color-scheme');
+        } catch (_) {}
+
+        const prefersReduced = Boolean(_reducedMotionQuery && _reducedMotionQuery.matches);
+        if (!prefersReduced && window.InkBleed) {
+            const played = window.InkBleed.run(
+                target,
+                getInkOrigin(event),
+                () => {
+                    applyColorSchemeState(nextStored);
+                    refreshThemeCharts();
+                }
+            );
+            if (played) return;
+        }
+
+        // Plain CSS cross-fade fallback when WebGL2 is unavailable or reduced motion is on.
+        if (!prefersReduced) {
+            const root = document.documentElement;
+            root.classList.add('theme-fade');
+            clearTimeout(_themeFadeTimer);
+            _themeFadeTimer = setTimeout(() => root.classList.remove('theme-fade'), 450);
+        }
+        applyColorSchemeState(nextStored);
+        refreshThemeCharts();
+    }
+
+    // Sync initial ARIA pressed state on script load
+    applyColorSchemeState(getStoredColorScheme());
+
+    window.addEventListener('storage', function(event) {
+        if (event.key === 'color-scheme') {
+            applyColorSchemeState(getStoredColorScheme());
+            refreshThemeCharts();
         }
     });
 
