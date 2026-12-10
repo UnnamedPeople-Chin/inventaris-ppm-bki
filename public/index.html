@@ -235,8 +235,8 @@
                         <div class="table-header">
                             <h2 class="table-title" id="inventarisTableTitle">Data Inventaris</h2>
                             <div class="table-actions">
-                                <button class="btn btn-secondary btn-sm" type="button" onclick="printMassQRCodes()" title="Cetak stiker QR untuk data yang tampil/terfilter">
-                                    <i class="fas fa-print"></i> Cetak Label QR
+                                <button class="btn btn-secondary btn-sm" type="button" id="btnPrintMassQR" onclick="printMassQRCodes()" title="Cetak stiker QR sesuai filter atau barang yang dicentang">
+                                    <i class="fas fa-print" aria-hidden="true"></i> Cetak Label QR
                                 </button>
                                 <button class="btn btn-secondary btn-sm" type="button" onclick="exportInventarisCSV()" title="Unduh data ke format CSV">
                                     <i class="fas fa-file-csv"></i> Export CSV
@@ -266,6 +266,9 @@
                                 <span>data</span>
                             </div>
                             <div class="right-controls">
+                                <select class="table-filter" id="filterDivisi" aria-label="Filter divisi" onchange="updateTableState('inventaris', 'divisi', this.value)">
+                                    <option value="all">Semua Divisi</option>
+                                </select>
                                 <select class="table-filter" id="filterKategori" aria-label="Filter kategori" onchange="updateTableState('inventaris', 'kategori', this.value)">
                                     <option value="all">Semua Kategori</option>
                                 </select>
@@ -627,7 +630,7 @@
                                     </div>
                                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                                         <button type="button" class="btn btn-primary btn-sm" style="flex: 1;" onclick="printSelectedTemplatedStickers()">
-                                            <i class="fas fa-print"></i> Cetak Massal Otomatis (<span id="tplSelectedCountBtn">0</span> Barang)
+                                            <i class="fas fa-print" aria-hidden="true"></i> <span>Cetak Massal Otomatis (<span id="tplSelectedCountBtn">0</span> Barang)</span>
                                         </button>
                                         <button type="button" class="btn btn-secondary btn-sm" onclick="downloadPreviewCompositePng()">
                                             <i class="fas fa-download"></i> Download 1 Stiker (PNG)
@@ -641,17 +644,20 @@
                                         <span id="tplSelectedBadge" class="badge badge-info">0 dipilih</span>
                                     </div>
                                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                                        <select id="tplFilterKat" class="table-filter" style="flex: 1;" onchange="renderTemplateItemPicker()">
+                                        <select id="tplFilterDivisi" class="table-filter" style="flex: 1; min-width: 140px;" aria-label="Filter divisi stiker" onchange="onTplFilterChange()">
+                                            <option value="all">Semua Divisi</option>
+                                        </select>
+                                        <select id="tplFilterKat" class="table-filter" style="flex: 1; min-width: 130px;" aria-label="Filter kategori stiker" onchange="onTplFilterChange()">
                                             <option value="all">Semua Kategori</option>
                                         </select>
-                                        <select id="tplFilterLok" class="table-filter" style="flex: 1;" onchange="renderTemplateItemPicker()">
+                                        <select id="tplFilterLok" class="table-filter" style="flex: 1; min-width: 130px;" aria-label="Filter lokasi stiker" onchange="onTplFilterChange()">
                                             <option value="all">Semua Lokasi</option>
                                         </select>
-                                        <input type="text" id="tplSearchItem" class="table-search" style="flex: 1;" placeholder="Cari barang..." oninput="renderTemplateItemPicker()">
+                                        <input type="text" id="tplSearchItem" class="table-search" style="flex: 1; min-width: 140px;" aria-label="Cari barang untuk cetak stiker" placeholder="Cari barang..." oninput="onTplFilterChange()">
                                     </div>
-                                    <div style="display: flex; gap: 8px; margin-top: 8px;">
-                                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAllTemplateItems(true)">Pilih Semua (Sesuai Filter)</button>
-                                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAllTemplateItems(false)">Kosongkan Pilihan</button>
+                                    <div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap;">
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAllTemplateItems(true)">Pilih Sesuai Filter</button>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAllTemplateItems(false)">Kosongkan Semua</button>
                                     </div>
                                     <div id="tplPickerList" class="tpl-picker-list"></div>
                                 </div>

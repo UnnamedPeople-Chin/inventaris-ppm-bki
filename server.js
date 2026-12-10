@@ -293,7 +293,26 @@ function canManageTemplate(user) {
   return r === 'admin' || r === 'pic' || u === 'pic';
 }
 
+function getItemDivisiCode(item) {
+  const kode = String((item && item.kodeBarang) || '').trim().toUpperCase();
+  const dotIdx = kode.indexOf('.');
+  if (dotIdx > 0) return kode.slice(0, dotIdx);
+  const lok = String((item && item.lokasi) || '').trim().toLowerCase();
+  if (/divor|olahraga/.test(lok)) return 'DVR';
+  if (/humed|media/.test(lok)) return 'HMD';
+  if (/bnc|kebersihan/.test(lok)) return 'BNC';
+  if (/khodijah/.test(lok)) return 'KHD';
+  if (/astri/.test(lok)) return 'ASR';
+  if (/astra/.test(lok)) return 'AST';
+  if (/rooftop/.test(lok)) return 'RFT';
+  if (/kantor|pendidikan|belajar/.test(lok)) return 'PND';
+  if (/kemahasiswaan|kamha/.test(lok)) return 'KMH';
+  if (/dapur|rumah tangga|\brt\b/.test(lok)) return 'RT';
+  return 'PPM';
+}
+
 function filterInventaris(items, query = {}) {
+  const fDiv = String(query.divisi || '').trim().toUpperCase();
   const fKat = String(query.kategori || '').trim().toLowerCase();
   const fLok = String(query.lokasi || '').trim().toLowerCase();
   const fKon = String(query.kondisi || '').trim().toLowerCase();
@@ -303,6 +322,7 @@ function filterInventaris(items, query = {}) {
     const kat = String(item.kategori || '').trim().toLowerCase();
     const lok = String(item.lokasi || '').trim().toLowerCase();
     const kon = String(item.kondisi || '').trim().toLowerCase();
+    if (fDiv && fDiv !== 'ALL' && getItemDivisiCode(item) !== fDiv) return false;
     if (fKat && fKat !== 'all' && kat !== fKat) return false;
     if (fLok && fLok !== 'all' && lok !== fLok) return false;
     if (fKon && fKon !== 'all' && kon !== fKon) return false;
@@ -690,7 +710,7 @@ function createApp(options = {}) {
       const kode = String(req.params.kode || '').trim();
       if (!kode) return res.status(400).send('Kode barang kosong');
       const targetUrl = `${getQrBaseUrl(req, port, db)}/?kode=${encodeURIComponent(kode)}`;
-      const png = await QRCode.toBuffer(targetUrl, { width: 240, margin: 1 });
+      const png = await QRCode.toBuffer(targetUrl, { width: 360, margin: 1 });
       res.set('Content-Type', 'image/png');
       res.set('Cache-Control', 'no-cache');
       return res.send(png);
@@ -1305,6 +1325,7 @@ function createApp(options = {}) {
     const dateStr = `${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
 
     const filterBadges = [];
+    if (req.query.divisi && req.query.divisi !== 'all') filterBadges.push(`Divisi: ${req.query.divisi}`);
     if (req.query.kategori && req.query.kategori !== 'all') filterBadges.push(`Kategori: ${req.query.kategori}`);
     if (req.query.lokasi && req.query.lokasi !== 'all') filterBadges.push(`Lokasi: ${req.query.lokasi}`);
     if (req.query.kondisi && req.query.kondisi !== 'all') filterBadges.push(`Kondisi: ${req.query.kondisi}`);

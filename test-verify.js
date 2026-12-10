@@ -455,6 +455,7 @@ async function runTests() {
     assert.equal(qrRes.headers.get('content-type'), 'image/png');
     const qrBuf = Buffer.from(await qrRes.arrayBuffer());
     assert.deepEqual(qrBuf.subarray(0, 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'QR must be valid PNG');
+    assert.ok(qrBuf.readUInt32BE(16) >= 300, 'QR PNG width should be >= 300px for crisp label printing');
 
     const dotQrRes = await api('/api/qr/DVR.E001');
     assert.equal(dotQrRes.status, 200);
@@ -503,10 +504,23 @@ async function runTests() {
     assert.ok(repHtml.includes('Card Reader'), 'Filtered Rusak report should include Card Reader');
     assert.ok(!repHtml.includes('box mini'), 'Filtered Rusak report should exclude Baik items');
 
+    const repDivRes = await api('/api/report/print?divisi=HMD', { sessionId: adminSid });
+    assert.equal(repDivRes.status, 200);
+    const repDivHtml = await repDivRes.text();
+    assert.ok(repDivHtml.includes('Divisi: HMD'), 'Filtered HMD report should show Divisi badge');
+    assert.ok(repDivHtml.includes('HMD.'), 'Filtered HMD report should include HMD items');
+    assert.ok(!repDivHtml.includes('DVR.E001') && !repDivHtml.includes('PND.F001'), 'Filtered HMD report must exclude other divisions');
+
     const xlsxRes = await api('/api/export/xlsx', { sessionId: adminSid });
     assert.equal(xlsxRes.status, 200);
     const xlsxBuf = Buffer.from(await xlsxRes.arrayBuffer());
     assert.equal(xlsxBuf.subarray(0, 2).toString('utf8'), 'PK', 'Export XLSX must start with PK zip magic');
+
+    const xlsxDivRes = await api('/api/export/xlsx?divisi=HMD', { sessionId: adminSid });
+    assert.equal(xlsxDivRes.status, 200);
+    const xlsxDivBuf = Buffer.from(await xlsxDivRes.arrayBuffer());
+    assert.equal(xlsxDivBuf.subarray(0, 2).toString('utf8'), 'PK', 'Filtered divisi XLSX export must start with PK zip magic');
+    assert.ok(xlsxDivBuf.length < xlsxBuf.length, 'Filtered HMD XLSX should be smaller than full export');
 
     const backupRes = await api('/api/backup', { sessionId: adminSid });
     assert.equal(backupRes.status, 200);
@@ -826,13 +840,13 @@ async function runTests() {
     assert.equal(appJsRes.status, 200);
     const appJs = await appJsRes.text();
 
-    for (const marker of ['href="/app.css"', 'src="/app.js"', 'templatePage', 'menuTemplate', 'stickerPreviewStage', 'id="userRoleInput"', '<option value="PIC">', 'role="dialog"', 'role="status"', 'aria-current="page"', 'rel="icon"', 'property="og:image"', '/uploads/logo_ppm.png', '/uploads/logo_ppm.jpeg', 'property="og:description"', 'login-bg-img', '/uploads/depan_ppm_landscape.jpg', 'kodeDivisi', 'DVR.E001', 'mobileBottomNav', 'sidebarBackdrop', 'kodeModeBadge', 'manifest.webmanifest', 'topbarSyncTools', 'command="--sort"', 'bulkActionBar', 'laporanOpnameSection', 'tabBtnOpname']) {
+    for (const marker of ['href="/app.css"', 'src="/app.js"', 'templatePage', 'menuTemplate', 'stickerPreviewStage', 'id="userRoleInput"', '<option value="PIC">', 'role="dialog"', 'role="status"', 'aria-current="page"', 'rel="icon"', 'property="og:image"', '/uploads/logo_ppm.png', '/uploads/logo_ppm.jpeg', 'property="og:description"', 'login-bg-img', '/uploads/depan_ppm_landscape.jpg', 'kodeDivisi', 'DVR.E001', 'mobileBottomNav', 'sidebarBackdrop', 'kodeModeBadge', 'manifest.webmanifest', 'topbarSyncTools', 'command="--sort"', 'bulkActionBar', 'laporanOpnameSection', 'tabBtnOpname', 'id="filterDivisi"', 'id="tplFilterDivisi"', 'id="btnPrintMassQR"', 'onTplFilterChange()']) {
       assert.ok(freshHtml.includes(marker), `index.html missing marker: ${marker}`);
     }
-    for (const cssMarker of ['scroll-padding-block-start', 'progress.opname-progress', '.bulk-action-bar', '.topbar-sync-pill']) {
+    for (const cssMarker of ['scroll-padding-block-start', 'progress.opname-progress', '.bulk-action-bar', '.topbar-sync-pill', '#filterDivisi']) {
       assert.ok(appCss.includes(cssMarker), `app.css missing marker: ${cssMarker}`);
     }
-    for (const jsMarker of ['canUserManageTemplate', 'printTemplatedStickers', 'downloadCompositeStickerPng', 'toggleKodeManualMode', 'triggerQuickSyncNow', 'openInventarisWithKondisi', 'openSplitConditionDialog', 'triggerQuickPhotoUpload', 'renderOpnameProgress', 'openInventarisWithLokasi']) {
+    for (const jsMarker of ['canUserManageTemplate', 'printTemplatedStickers', 'downloadCompositeStickerPng', 'toggleKodeManualMode', 'triggerQuickSyncNow', 'openInventarisWithKondisi', 'openSplitConditionDialog', 'triggerQuickPhotoUpload', 'renderOpnameProgress', 'openInventarisWithLokasi', 'getItemDivisiCode', 'onTplFilterChange', 'DIVISI_LABELS', 'btnPrintMassQR']) {
       assert.ok(appJs.includes(jsMarker), `app.js missing marker: ${jsMarker}`);
     }
     assert.ok(!freshHtml.includes('id="btnTemplateStiker"'), 'Duplicate Template Stiker shortcut button should be removed');
@@ -841,6 +855,11 @@ async function runTests() {
     assert.ok(!freshHtml.includes('fa-magic') && !appJs.includes('fa-magic'), 'Frontend must not use generic fa-magic icon');
     assert.ok(!freshHtml.includes('<!--OG_META-->'), 'OG_META placeholder must be replaced');
     assert.ok(!freshHtml.includes('google.script') && !appJs.includes('google.script'), 'Frontend must not contain google.script');
+    assert.ok(appJs.includes('repeat(var(--cols), minmax(0, 1fr))'), 'Mass QR grid must prevent column overflow via minmax(0, 1fr)');
+    assert.ok(appJs.includes('repeat(${cols}, minmax(0, 1fr))'), 'Templated sticker grid must prevent column overflow via minmax(0, 1fr)');
+    assert.ok(appJs.includes('qrLayoutSelect'), 'Mass QR print toolbar must provide layout selector');
+    assert.ok(appJs.includes('image-rendering: pixelated'), 'QR print styles must keep modules sharp with pixelated rendering');
+    assert.ok(!appJs.includes('repeat(4, 1fr)') && !appJs.includes('repeat(${cols}, 1fr)'), 'Print grids must not use unbounded repeat(..., 1fr)');
 
     // 10. Verify PWA assets, Quick Photo PATCH, Split-Condition, Bulk Update & PIC Sync Now
     console.log('10. Verifying PWA manifest/SW, Split-Condition, Bulk Update, Quick Photo & PIC Sync...');

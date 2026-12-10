@@ -24,7 +24,7 @@
 
     // Status Filter & Pagination (dengan halaman aktif & multi-filter)
     let tableState = {
-        inventaris: { limit: 10, page: 1, search: '', kategori: 'all', lokasi: 'all', kondisi: 'all', sortKey: '', sortDir: '' },
+        inventaris: { limit: 10, page: 1, divisi: 'all', search: '', kategori: 'all', lokasi: 'all', kondisi: 'all', sortKey: '', sortDir: '' },
         laporan: { limit: 10, page: 1, search: '' },
         scanLogs: { limit: 10, page: 1, search: '' },
         users: { limit: 10, page: 1, search: '' }
@@ -36,6 +36,41 @@
         januari: 1, februari: 2, maret: 3, april: 4, mei: 5, juni: 6,
         juli: 7, agustus: 8, september: 9, oktober: 10, november: 11, desember: 12
     };
+    const DIVISI_LABELS = {
+        DVR: 'Divisi DIVOR',
+        PND: 'Pendidikan / Kantor',
+        BNC: 'Divisi BNC',
+        HMD: 'Divisi HUMED',
+        KMH: 'Kemahasiswaan',
+        RT: 'Rumah Tangga',
+        AST: 'Asrama ASTRA',
+        ASR: 'Asrama ASTRI',
+        KHD: 'Asrama KHODIJAH',
+        RFT: 'Rooftop / Umum',
+        PPM: 'Umum PPM'
+    };
+
+    function getItemDivisiCode(item) {
+        const kode = String((item && item.kodeBarang) || '').trim().toUpperCase();
+        const dotIdx = kode.indexOf('.');
+        if (dotIdx > 0) return kode.slice(0, dotIdx);
+        return inferDivisiCode('', item && item.lokasi);
+    }
+
+    function formatDivisiLabel(code) {
+        return DIVISI_LABELS[code] ? `${code} - ${DIVISI_LABELS[code]}` : String(code || '');
+    }
+
+    function buildDivisiOptionsHtml(items) {
+        const counts = {};
+        (items || []).forEach(item => {
+            const code = getItemDivisiCode(item);
+            if (code) counts[code] = (counts[code] || 0) + 1;
+        });
+        const codes = Object.keys(counts).sort((a, b) => a.localeCompare(b));
+        return '<option value="all">Semua Divisi</option>' +
+            codes.map(code => `<option value="${escHtml(code)}">${escHtml(formatDivisiLabel(code))} (${counts[code]})</option>`).join('');
+    }
     const idTextCollator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
 
     function escHtml(v) {
@@ -257,15 +292,18 @@
     }
 
     function openInventarisWithKondisi(kondisi) {
+        tableState.inventaris.divisi = 'all';
         tableState.inventaris.kategori = 'all';
         tableState.inventaris.lokasi = 'all';
         tableState.inventaris.kondisi = kondisi || 'all';
         tableState.inventaris.search = '';
         tableState.inventaris.page = 1;
+        const divEl = document.getElementById('filterDivisi');
         const katEl = document.getElementById('filterKategori');
         const lokEl = document.getElementById('filterLokasi');
         const konEl = document.getElementById('filterKondisi');
         const srcEl = document.getElementById('searchInventaris');
+        if (divEl) divEl.value = 'all';
         if (katEl) katEl.value = 'all';
         if (lokEl) lokEl.value = 'all';
         if (konEl) konEl.value = tableState.inventaris.kondisi;
@@ -284,6 +322,7 @@
 
         const filtered = rawData.filter(item => {
             if (type === 'inventaris') {
+                if (state.divisi && state.divisi !== 'all' && getItemDivisiCode(item) !== state.divisi) return false;
                 if (state.kategori && state.kategori !== 'all' && String(item.kategori) !== state.kategori) return false;
                 if (state.lokasi && state.lokasi !== 'all' && String(item.lokasi) !== state.lokasi) return false;
                 if (state.kondisi && state.kondisi !== 'all' && String(item.kondisi) !== state.kondisi) return false;
@@ -395,6 +434,12 @@
             tableState[type].page = 1;
         }
         if (type === 'inventaris') {
+            if (['divisi', 'kategori', 'lokasi', 'kondisi', 'search'].includes(key) && selectedInventarisIds.size > 0) {
+                const visibleIds = new Set(getFilteredTableData('inventaris').map(i => String(i.id)));
+                for (const id of [...selectedInventarisIds]) {
+                    if (!visibleIds.has(id)) selectedInventarisIds.delete(id);
+                }
+            }
             updateResetFilterButton();
             renderInventarisTable();
         }
@@ -405,7 +450,8 @@
 
     function updateResetFilterButton() {
         const s = tableState.inventaris;
-        const hasFilter = (s.kategori && s.kategori !== 'all') ||
+        const hasFilter = (s.divisi && s.divisi !== 'all') ||
+                          (s.kategori && s.kategori !== 'all') ||
                           (s.lokasi && s.lokasi !== 'all') ||
                           (s.kondisi && s.kondisi !== 'all') ||
                           (s.search && s.search.trim() !== '');
@@ -414,12 +460,15 @@
     }
 
     function resetInventarisFilters() {
+        tableState.inventaris.divisi = 'all';
         tableState.inventaris.kategori = 'all';
         tableState.inventaris.lokasi = 'all';
         tableState.inventaris.kondisi = 'all';
         tableState.inventaris.search = '';
         tableState.inventaris.page = 1;
 
+        const divEl = document.getElementById('filterDivisi');
+        if (divEl) divEl.value = 'all';
         document.getElementById('filterKategori').value = 'all';
         document.getElementById('filterLokasi').value = 'all';
         document.getElementById('filterKondisi').value = 'all';
@@ -430,6 +479,7 @@
 
     function populateInventarisFilters() {
         const data = globalData.inventaris || [];
+        const divSelect = document.getElementById('filterDivisi');
         const katSelect = document.getElementById('filterKategori');
         const lokSelect = document.getElementById('filterLokasi');
         const datalist = document.getElementById('lokasiDatalist');
@@ -437,6 +487,13 @@
         const defaultKats = ['Elektronik', 'Furniture', 'Perlengkapan Kamar', 'Alat Tulis', 'Olahraga', 'Kebersihan', 'Media & Dokumentasi', 'Lainnya'];
         const allKats = [...new Set([...defaultKats, ...data.map(i => i.kategori).filter(Boolean)])];
         const allLoks = [...new Set(data.map(i => i.lokasi).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+        if (divSelect) {
+            const curDiv = tableState.inventaris.divisi || 'all';
+            divSelect.innerHTML = buildDivisiOptionsHtml(data);
+            const hasDiv = Array.from(divSelect.options).some(o => o.value === curDiv);
+            divSelect.value = hasDiv ? curDiv : 'all';
+        }
 
         if (katSelect) {
             const curKat = tableState.inventaris.kategori || 'all';
@@ -1260,7 +1317,8 @@
 
         if (dataToShow.length === 0) {
             const st = tableState.inventaris;
-            const hasFilter = (st.kategori && st.kategori !== 'all') ||
+            const hasFilter = (st.divisi && st.divisi !== 'all') ||
+                              (st.kategori && st.kategori !== 'all') ||
                               (st.lokasi && st.lokasi !== 'all') ||
                               (st.kondisi && st.kondisi !== 'all') ||
                               (st.search && st.search.trim() !== '');
@@ -1370,15 +1428,37 @@
         updateBulkActionBar();
     }
 
+    function getActiveInventarisScopeText(usingSelection, count) {
+        if (usingSelection) return `${count} Barang Terpilih`;
+        const s = tableState.inventaris;
+        const parts = [];
+        if (s.divisi && s.divisi !== 'all') parts.push(formatDivisiLabel(s.divisi));
+        if (s.kategori && s.kategori !== 'all') parts.push(s.kategori);
+        if (s.lokasi && s.lokasi !== 'all') parts.push(s.lokasi);
+        if (s.kondisi && s.kondisi !== 'all') parts.push(s.kondisi);
+        if (s.search && s.search.trim()) parts.push(`"${s.search.trim()}"`);
+        return parts.length > 0 ? ('Filter: ' + parts.join(' · ')) : 'Semua Data';
+    }
+
     function updateBulkActionBar() {
         const validIds = new Set((globalData.inventaris || []).map(i => String(i.id)));
         for (const id of [...selectedInventarisIds]) {
             if (!validIds.has(id)) selectedInventarisIds.delete(id);
         }
+        const filtered = getFilteredTableData('inventaris');
+        const selectedInFilterCount = selectedInventarisIds.size > 0
+            ? filtered.filter(i => selectedInventarisIds.has(String(i.id))).length
+            : 0;
         const bar = document.getElementById('bulkActionBar');
         const countEl = document.getElementById('bulkSelectedCount');
         if (countEl) countEl.textContent = String(selectedInventarisIds.size);
         if (bar) bar.classList.toggle('active', selectedInventarisIds.size > 0);
+        const printBtn = document.getElementById('btnPrintMassQR');
+        if (printBtn) {
+            printBtn.innerHTML = selectedInFilterCount > 0
+                ? `<i class="fas fa-print" aria-hidden="true"></i> Cetak Label QR (${selectedInFilterCount} Terpilih)`
+                : `<i class="fas fa-print" aria-hidden="true"></i> Cetak Label QR (${filtered.length})`;
+        }
     }
 
     function printSelectedQRCodes() {
@@ -1449,6 +1529,7 @@
 
     function buildFilterQueryParams() {
         const params = new URLSearchParams();
+        if (tableState.inventaris.divisi) params.set('divisi', tableState.inventaris.divisi);
         if (tableState.inventaris.kategori) params.set('kategori', tableState.inventaris.kategori);
         if (tableState.inventaris.lokasi) params.set('lokasi', tableState.inventaris.lokasi);
         if (tableState.inventaris.kondisi) params.set('kondisi', tableState.inventaris.kondisi);
@@ -1546,13 +1627,30 @@
     }
 
     function printMassQRCodes(customItems) {
-        const items = Array.isArray(customItems) ? customItems : getFilteredTableData('inventaris');
+        let items;
+        let scopeLabel;
+        if (Array.isArray(customItems)) {
+            items = customItems;
+            scopeLabel = `${items.length} Barang Terpilih`;
+        } else {
+            const filtered = getFilteredTableData('inventaris');
+            const selectedInFilter = selectedInventarisIds.size > 0
+                ? filtered.filter(i => selectedInventarisIds.has(String(i.id)))
+                : [];
+            if (selectedInFilter.length > 0) {
+                items = selectedInFilter;
+                scopeLabel = `${items.length} Barang Terpilih`;
+            } else {
+                items = filtered;
+                scopeLabel = getActiveInventarisScopeText(false, items.length);
+            }
+        }
         if (!items || items.length === 0) {
             showToast('Tidak ada data barang untuk dicetak QR-nya', 'warning');
             return;
         }
         if (globalData.stickerTemplate && globalData.stickerTemplate.imageUrl) {
-            printTemplatedStickers(items, false);
+            printTemplatedStickers(items, false, scopeLabel);
             return;
         }
         const instansi = (globalData.config && globalData.config.nama_sekolah) ? globalData.config.nama_sekolah : 'INVENTARIS PPM BKI';
@@ -1561,10 +1659,12 @@
             return `
                 <div class="label-card">
                     <div class="label-header">${escHtml(instansi)}</div>
-                    <img src="${qrSrc}" alt="QR ${escHtml(item.kodeBarang)}">
-                    <div class="label-code">${escHtml(item.kodeBarang)}</div>
-                    <div class="label-name">${escHtml(item.namaBarang)}</div>
-                    <div class="label-loc">${escHtml(item.lokasi || '-')}</div>
+                    <img class="label-qr" src="${qrSrc}" alt="QR ${escHtml(item.kodeBarang)}">
+                    <div class="label-meta">
+                        <div class="label-code">${escHtml(item.kodeBarang)}</div>
+                        <div class="label-name">${escHtml(item.namaBarang)}</div>
+                        <div class="label-loc">${escHtml(item.lokasi || '-')}</div>
+                    </div>
                 </div>
             `;
         }).join('');
@@ -1579,28 +1679,137 @@
         const hClose = '</bo' + 'dy></ht' + 'ml>';
         win.document.write(
             '<!DOC' + 'TYPE html>' + hOpen + `
-    @page { size: A4 portrait; margin: 10mm; }
+    @page { size: A4 portrait; margin: 8mm; }
     * { box-sizing: border-box; font-family: Arial, sans-serif; }
-    body { margin: 0; padding: 12px; background: #f8fafc; color: #0f172a; }
-    .toolbar { display: flex; justify-content: space-between; align-items: center; background: #1e3a8a; color: #fff; padding: 12px 18px; border-radius: 10px; margin-bottom: 16px; }
+    html, body { margin: 0; padding: 0; background: #f8fafc; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { padding: 14px; }
+    .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; background: #1e3a8a; color: #fff; padding: 12px 18px; border-radius: 10px; max-width: 194mm; margin: 0 auto 14px; }
+    .toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .toolbar-actions label { font-size: 13px; font-weight: 600; color: #e2e8f0; cursor: pointer; }
+    .toolbar-actions select { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; padding: 7px 10px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
     .toolbar button { background: #fff; color: #1e3a8a; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
-    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-    .label-card { background: #fff; border: 1.5px dashed #334155; border-radius: 10px; padding: 10px 8px; text-align: center; page-break-inside: avoid; break-inside: avoid; }
-    .label-header { font-size: 9px; font-weight: 800; color: #1e3a8a; text-transform: uppercase; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .label-card img { width: 115px; height: 115px; object-fit: contain; display: block; margin: 0 auto 6px; }
-    .label-code { display: inline-block; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-weight: 800; font-size: 11px; padding: 2px 8px; border-radius: 99px; margin-bottom: 4px; }
-    .label-name { font-size: 11px; font-weight: 700; color: #0f172a; line-height: 1.25; max-height: 28px; overflow: hidden; margin-bottom: 3px; }
-    .label-loc { font-size: 9.5px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .grid {
+      --cols: 3; --gap: 3mm; --card-h: 67mm; --card-pad: 2mm 2.5mm;
+      --qr-size: 40mm; --hdr-fs: 6.3pt; --code-fs: 8.2pt; --name-fs: 7.8pt; --loc-fs: 6.6pt;
+      display: grid;
+      grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+      gap: var(--gap);
+      width: 100%;
+      max-width: 194mm;
+      margin: 0 auto;
+    }
+    .grid[data-layout="4"] {
+      --cols: 4; --gap: 2.5mm; --card-h: 66mm; --card-pad: 1.8mm 1.8mm;
+      --qr-size: 38mm; --hdr-fs: 5.5pt; --code-fs: 7.5pt; --name-fs: 7.2pt; --loc-fs: 6.2pt;
+    }
+    .grid[data-layout="2"] {
+      --cols: 2; --gap: 5mm; --card-h: 89.5mm; --card-pad: 3mm 4mm;
+      --qr-size: 56mm; --hdr-fs: 8pt; --code-fs: 10.5pt; --name-fs: 9.5pt; --loc-fs: 8pt;
+    }
+    .label-card {
+      min-width: 0;
+      height: var(--card-h);
+      overflow: hidden;
+      background: #fff;
+      border: 0.4mm dashed #334155;
+      border-radius: 2.2mm;
+      padding: var(--card-pad);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .label-header {
+      width: 100%;
+      font-size: var(--hdr-fs);
+      font-weight: 800;
+      color: #1e3a8a;
+      text-transform: uppercase;
+      line-height: 1.15;
+      border-bottom: 0.3mm solid #cbd5e1;
+      padding-bottom: 0.9mm;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      word-break: break-word;
+    }
+    .label-qr {
+      width: min(var(--qr-size), 100%);
+      aspect-ratio: 1 / 1;
+      height: auto;
+      object-fit: contain;
+      image-rendering: pixelated;
+      display: block;
+      margin: 0 auto;
+      flex-shrink: 0;
+    }
+    .label-meta {
+      width: 100%;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5mm;
+    }
+    .label-code {
+      display: inline-block;
+      max-width: 100%;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 0.3mm solid #bfdbfe;
+      font-weight: 800;
+      font-size: var(--code-fs);
+      line-height: 1.15;
+      padding: 0.45mm 2.4mm;
+      border-radius: 99px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .label-name {
+      width: 100%;
+      font-size: var(--name-fs);
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.15;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      word-break: break-word;
+    }
+    .label-loc {
+      width: 100%;
+      font-size: var(--loc-fs);
+      color: #475569;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     @media print {
       body { background: #fff; padding: 0; }
       .toolbar { display: none; }
+      .grid { max-width: none; width: 100%; margin: 0; }
     }
 ` + hMid + `
   <div class="toolbar">
-    <div><strong>Siap Cetak: ${items.length} Label Stiker QR</strong> (Gunakan kertas A4 / Stiker)</div>
-    <button onclick="window.print()">Cetak Sekarang (Print)</button>
+    <div><strong>Siap Cetak: ${items.length} Label Stiker QR</strong> (${escHtml(scopeLabel)} · A4 Portrait)</div>
+    <div class="toolbar-actions">
+      <label for="qrLayoutSelect">Ukuran:</label>
+      <select id="qrLayoutSelect" onchange="document.getElementById('qrGrid').dataset.layout=this.value">
+        <option value="3" selected>3 Kolom (QR Besar 4.0 cm, 12/hal)</option>
+        <option value="4">4 Kolom (Standar 3.8 cm, 16/hal)</option>
+        <option value="2">2 Kolom (Jumbo 5.6 cm, 6/hal)</option>
+      </select>
+      <button type="button" onclick="window.print()">Cetak Sekarang (Print)</button>
+    </div>
   </div>
-  <div class="grid">${cardsHtml}</div>
+  <div class="grid" id="qrGrid" data-layout="3">${cardsHtml}</div>
 ` + hClose
         );
         win.document.close();
@@ -1646,16 +1855,19 @@
     }
 
     function openInventarisWithLokasi(lokasi) {
+        tableState.inventaris.divisi = 'all';
         tableState.inventaris.kategori = 'all';
         tableState.inventaris.lokasi = lokasi || 'all';
         tableState.inventaris.kondisi = 'all';
         tableState.inventaris.search = '';
         tableState.inventaris.page = 1;
         populateInventarisFilters();
+        const divEl = document.getElementById('filterDivisi');
         const katEl = document.getElementById('filterKategori');
         const lokEl = document.getElementById('filterLokasi');
         const konEl = document.getElementById('filterKondisi');
         const srcEl = document.getElementById('searchInventaris');
+        if (divEl) divEl.value = 'all';
         if (katEl) katEl.value = 'all';
         if (lokEl) lokEl.value = tableState.inventaris.lokasi;
         if (konEl) konEl.value = 'all';
@@ -2729,14 +2941,15 @@
         const sClose = '</bo' + 'dy></ht' + 'ml>';
         win.document.write(
             '<!DOC' + 'TYPE html>' + sOpen + `
+    @page { size: A4 portrait; margin: 10mm; }
     * { box-sizing: border-box; font-family: Arial, sans-serif; }
-    body { padding: 20px; text-align: center; }
-    .sticker { width: 240px; border: 2px dashed #334155; border-radius: 12px; padding: 14px 12px; margin: 0 auto; text-align: center; }
-    .hdr { font-size: 10px; font-weight: 800; color: #1e3a8a; text-transform: uppercase; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 6px; margin-bottom: 8px; }
-    img { width: 160px; height: 160px; object-fit: contain; display: block; margin: 0 auto 8px; }
-    .code { display: inline-block; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-weight: 800; font-size: 13px; padding: 3px 12px; border-radius: 99px; margin-bottom: 6px; }
-    .name { font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 4px; }
-    .loc { font-size: 11px; color: #475569; }
+    body { margin: 0; padding: 20px; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sticker { width: 240px; max-width: 100%; overflow: hidden; border: 2px dashed #334155; border-radius: 12px; padding: 14px 12px; margin: 0 auto; text-align: center; }
+    .hdr { font-size: 10px; font-weight: 800; color: #1e3a8a; text-transform: uppercase; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 6px; margin-bottom: 8px; overflow-wrap: anywhere; }
+    img { width: 196px; height: 196px; max-width: 100%; object-fit: contain; image-rendering: pixelated; display: block; margin: 0 auto 8px; }
+    .code { display: inline-block; max-width: 100%; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-weight: 800; font-size: 13px; padding: 3px 12px; border-radius: 99px; margin-bottom: 6px; overflow-wrap: anywhere; }
+    .name { font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 4px; overflow-wrap: anywhere; }
+    .loc { font-size: 11px; color: #475569; overflow-wrap: anywhere; }
 ` + sMid + `
   <div class="sticker">
     <div class="hdr">${escHtml(instansi)}</div>
@@ -3277,8 +3490,13 @@
         const items = globalData.inventaris || [];
         if (!tplInitialized && items.length > 0) {
             tplSelectedIds.clear();
-            items.forEach(i => tplSelectedIds.add(String(i.id)));
+            getFilteredTemplateItems().forEach(i => tplSelectedIds.add(String(i.id)));
             tplInitialized = true;
+        } else if (tplInitialized) {
+            const validIds = new Set(items.map(i => String(i.id)));
+            for (const id of [...tplSelectedIds]) {
+                if (!validIds.has(id)) tplSelectedIds.delete(id);
+            }
         }
 
         initStickerStageDrag();
@@ -3601,10 +3819,17 @@
 
     function populateTemplateItemPicker() {
         const data = globalData.inventaris || [];
+        const divSel = document.getElementById('tplFilterDivisi');
         const katSel = document.getElementById('tplFilterKat');
         const lokSel = document.getElementById('tplFilterLok');
         const prevSel = document.getElementById('tplPreviewItemSelect');
 
+        if (divSel) {
+            const cur = divSel.value || 'all';
+            divSel.innerHTML = buildDivisiOptionsHtml(data);
+            const hasCur = Array.from(divSel.options).some(o => o.value === cur);
+            divSel.value = hasCur ? cur : 'all';
+        }
         if (katSel) {
             const cur = katSel.value || 'all';
             const kats = [...new Set(data.map(i => i.kategori).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -3626,15 +3851,32 @@
 
     function getFilteredTemplateItems() {
         const data = globalData.inventaris || [];
+        const div = document.getElementById('tplFilterDivisi') ? document.getElementById('tplFilterDivisi').value : 'all';
         const kat = document.getElementById('tplFilterKat') ? document.getElementById('tplFilterKat').value : 'all';
         const lok = document.getElementById('tplFilterLok') ? document.getElementById('tplFilterLok').value : 'all';
         const q = document.getElementById('tplSearchItem') ? document.getElementById('tplSearchItem').value.trim().toLowerCase() : '';
         return data.filter(i => {
+            if (div !== 'all' && getItemDivisiCode(i) !== div) return false;
             if (kat !== 'all' && String(i.kategori) !== kat) return false;
             if (lok !== 'all' && String(i.lokasi) !== lok) return false;
             if (q && !`${i.kodeBarang} ${i.namaBarang} ${i.lokasi}`.toLowerCase().includes(q)) return false;
             return true;
         });
+    }
+
+    function onTplFilterChange() {
+        const filtered = getFilteredTemplateItems();
+        tplSelectedIds.clear();
+        filtered.forEach(i => tplSelectedIds.add(String(i.id)));
+        const prevSel = document.getElementById('tplPreviewItemSelect');
+        if (prevSel && filtered.length > 0) {
+            const curVal = String(prevSel.value || '');
+            if (!filtered.some(i => String(i.id) === curVal)) {
+                prevSel.value = String(filtered[0].id);
+                renderStickerPreviewStage();
+            }
+        }
+        renderTemplateItemPicker();
     }
 
     function renderTemplateItemPicker() {
@@ -3668,32 +3910,48 @@
     }
 
     function toggleAllTemplateItems(selectAll) {
-        const filtered = getFilteredTemplateItems();
-        filtered.forEach(i => {
-            if (selectAll) tplSelectedIds.add(String(i.id));
-            else tplSelectedIds.delete(String(i.id));
-        });
+        tplSelectedIds.clear();
+        if (selectAll) {
+            getFilteredTemplateItems().forEach(i => tplSelectedIds.add(String(i.id)));
+        }
         renderTemplateItemPicker();
     }
 
     function updateTplSelectedCounts() {
         const count = tplSelectedIds.size;
+        const filteredCount = getFilteredTemplateItems().length;
         const badge = document.getElementById('tplSelectedBadge');
         const btnCnt = document.getElementById('tplSelectedCountBtn');
-        if (badge) badge.textContent = count + ' dipilih';
+        if (badge) badge.textContent = `${count} dipilih (dari ${filteredCount} tampil)`;
         if (btnCnt) btnCnt.textContent = String(count);
     }
 
     function printSelectedTemplatedStickers() {
-        const items = (globalData.inventaris || []).filter(i => tplSelectedIds.has(String(i.id)));
-        if (items.length === 0) {
+        const filtered = getFilteredTemplateItems();
+        const items = filtered.filter(i => tplSelectedIds.has(String(i.id)));
+        const fallbackItems = items.length > 0
+            ? items
+            : (globalData.inventaris || []).filter(i => tplSelectedIds.has(String(i.id)));
+        if (fallbackItems.length === 0) {
             showToast('Pilih minimal 1 barang untuk dicetak!', 'warning');
             return;
         }
-        printTemplatedStickers(items, true);
+        const div = document.getElementById('tplFilterDivisi') ? document.getElementById('tplFilterDivisi').value : 'all';
+        const kat = document.getElementById('tplFilterKat') ? document.getElementById('tplFilterKat').value : 'all';
+        const lok = document.getElementById('tplFilterLok') ? document.getElementById('tplFilterLok').value : 'all';
+        const q = document.getElementById('tplSearchItem') ? document.getElementById('tplSearchItem').value.trim() : '';
+        const parts = [];
+        if (div !== 'all') parts.push(formatDivisiLabel(div));
+        if (kat !== 'all') parts.push(kat);
+        if (lok !== 'all') parts.push(lok);
+        if (q) parts.push(`"${q}"`);
+        const scopeLabel = (items.length === filtered.length && parts.length > 0)
+            ? ('Filter: ' + parts.join(' · '))
+            : `${fallbackItems.length} Barang Terpilih`;
+        printTemplatedStickers(fallbackItems, true, scopeLabel);
     }
 
-    function printTemplatedStickers(items, useDraft) {
+    function printTemplatedStickers(items, useDraft, scopeLabel) {
         if (!items || items.length === 0) {
             showToast('Tidak ada data barang untuk dicetak QR-nya', 'warning');
             return;
@@ -3752,28 +4010,30 @@
         const hOpen = '<ht' + 'ml><he' + 'ad><meta charset="UTF-8"><tit' + 'le>Cetak Template Stiker QR - ' + escHtml(instansi) + '</tit' + 'le><link rel="stylesheet" href="' + escHtml(fontCssHref) + '"><st' + 'yle>';
         const hMid = '</st' + 'yle></he' + 'ad><bo' + 'dy>';
         const hClose = '</bo' + 'dy></ht' + 'ml>';
+        const tplMaxWidthMm = orient === 'landscape' ? '277mm' : '190mm';
         win.document.write(
             '<!DOC' + 'TYPE html>' + hOpen + `
     @page { size: A4 ${orient}; margin: 10mm; }
     * { box-sizing: border-box; font-family: "Plus Jakarta Sans", Arial, sans-serif; }
     body { margin: 0; padding: 12px; background: #f8fafc; color: #0f172a; }
-    .toolbar { display: flex; justify-content: space-between; align-items: center; background: #1e3a8a; color: #fff; padding: 12px 18px; border-radius: 10px; margin-bottom: 16px; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; background: #1e3a8a; color: #fff; padding: 12px 18px; border-radius: 10px; max-width: ${tplMaxWidthMm}; margin: 0 auto 16px; }
     .toolbar button { background: #fff; color: #1e3a8a; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
-    .grid { display: grid; grid-template-columns: repeat(${cols}, 1fr); gap: ${gapMm}mm; }
-    .tpl-card { position: relative; width: 100%; aspect-ratio: ${aspectCss}; background: #fff; ${borderCss} border-radius: 4px; overflow: hidden; page-break-inside: avoid; break-inside: avoid; }
+    .grid { display: grid; grid-template-columns: repeat(${cols}, minmax(0, 1fr)); gap: ${gapMm}mm; width: 100%; max-width: ${tplMaxWidthMm}; margin: 0 auto; }
+    .tpl-card { position: relative; min-width: 0; width: 100%; aspect-ratio: ${aspectCss}; background: #fff; ${borderCss} border-radius: 4px; overflow: hidden; page-break-inside: avoid; break-inside: avoid; }
     .tpl-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
     .tpl-default-hdr { position: absolute; top: 6px; left: 6px; right: 6px; text-align: center; font-size: 8px; font-weight: 800; color: #1e3a8a; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tpl-ov-qr { position: absolute; transform: translate(-50%, -50%); aspect-ratio: 1 / 1; }
-    .tpl-ov-qr img { width: 100%; height: 100%; display: block; }
+    .tpl-ov-qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
     .tpl-ov-txt { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; line-height: 1.2; font-variant-numeric: tabular-nums; }
     .tpl-ov-halo { text-shadow: 0 0 3px rgba(255,255,255,0.96), -1px -1px 0 rgba(255,255,255,0.92), 1px -1px 0 rgba(255,255,255,0.92), -1px 1px 0 rgba(255,255,255,0.92), 1px 1px 0 rgba(255,255,255,0.92); }
     @media print {
       body { background: #fff; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .toolbar { display: none; }
+      .grid { max-width: none; margin: 0; }
     }
 ` + hMid + `
   <div class="toolbar">
-    <div><strong>Siap Cetak: ${items.length} Stiker QR Otomatis</strong> (${cols} kolom · A4 ${orient})</div>
+    <div><strong>Siap Cetak: ${items.length} Stiker QR Otomatis</strong> (${scopeLabel ? escHtml(scopeLabel) + ' · ' : ''}${cols} kolom · A4 ${orient})</div>
     <button onclick="window.print()">Cetak Sekarang / Save PDF</button>
   </div>
   <div class="grid">${cardsHtml}</div>
