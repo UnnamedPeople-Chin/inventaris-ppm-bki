@@ -49,6 +49,20 @@
         RFT: 'Rooftop / Umum',
         PPM: 'Umum PPM'
     };
+    const DEFAULT_LOKASI_OPTIONS = [
+        'kantor ppm', 'GSG', 'Rooftop', 'Rooftop Astra', 'Rooftop Astri',
+        'Astra 1', 'Astra 2', 'Astra 3',
+        'Astri 1', 'Astri 2', 'Astri 3',
+        'Basement', 'Aula', 'Masjid',
+        'Divisi DIVOR', 'Divisi BNC', 'Divisi HUMED', 'LEMARI DIVOR'
+    ];
+    const idTextCollator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
+
+    function getMergedLokasiOptions(items) {
+        const existing = (items || []).map(i => i.lokasi).filter(Boolean);
+        return [...new Set([...existing, ...DEFAULT_LOKASI_OPTIONS])]
+            .sort((a, b) => idTextCollator.compare(a, b));
+    }
 
     function getItemDivisiCode(item) {
         const kode = String((item && item.kodeBarang) || '').trim().toUpperCase();
@@ -71,7 +85,6 @@
         return '<option value="all">Semua Divisi</option>' +
             codes.map(code => `<option value="${escHtml(code)}">${escHtml(formatDivisiLabel(code))} (${counts[code]})</option>`).join('');
     }
-    const idTextCollator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
 
     function escHtml(v) {
         return String(v === null || v === undefined ? '' : v)
@@ -486,7 +499,7 @@
 
         const defaultKats = ['Elektronik', 'Furniture', 'Perlengkapan Kamar', 'Alat Tulis', 'Olahraga', 'Kebersihan', 'Media & Dokumentasi', 'Lainnya'];
         const allKats = [...new Set([...defaultKats, ...data.map(i => i.kategori).filter(Boolean)])];
-        const allLoks = [...new Set(data.map(i => i.lokasi).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+        const mergedLoks = getMergedLokasiOptions(data);
 
         if (divSelect) {
             const curDiv = tableState.inventaris.divisi || 'all';
@@ -505,13 +518,11 @@
         if (lokSelect) {
             const curLok = tableState.inventaris.lokasi || 'all';
             lokSelect.innerHTML = '<option value="all">Semua Lokasi</option>' +
-                allLoks.map(l => `<option value="${escHtml(l)}">${escHtml(l)}</option>`).join('');
-            lokSelect.value = allLoks.includes(curLok) ? curLok : 'all';
+                mergedLoks.map(l => `<option value="${escHtml(l)}">${escHtml(l)}</option>`).join('');
+            lokSelect.value = mergedLoks.includes(curLok) ? curLok : 'all';
         }
 
         if (datalist) {
-            const defaultLoks = ['kantor ppm', 'GSG', 'Rooftop', 'Basement', 'Aula', 'Masjid', 'Divisi DIVOR', 'Divisi BNC', 'Divisi HUMED', 'LEMARI DIVOR'];
-            const mergedLoks = [...new Set([...allLoks, ...defaultLoks])].sort((a, b) => a.localeCompare(b));
             datalist.innerHTML = mergedLoks.map(l => `<option value="${escHtml(l)}">`).join('');
         }
     }
@@ -3838,7 +3849,7 @@
         }
         if (lokSel) {
             const cur = lokSel.value || 'all';
-            const loks = [...new Set(data.map(i => i.lokasi).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+            const loks = getMergedLokasiOptions(data);
             lokSel.innerHTML = '<option value="all">Semua Lokasi</option>' + loks.map(l => `<option value="${escHtml(l)}">${escHtml(l)}</option>`).join('');
             lokSel.value = loks.includes(cur) ? cur : 'all';
         }

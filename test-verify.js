@@ -846,7 +846,7 @@ async function runTests() {
     for (const cssMarker of ['scroll-padding-block-start', 'progress.opname-progress', '.bulk-action-bar', '.topbar-sync-pill', '#filterDivisi']) {
       assert.ok(appCss.includes(cssMarker), `app.css missing marker: ${cssMarker}`);
     }
-    for (const jsMarker of ['canUserManageTemplate', 'printTemplatedStickers', 'downloadCompositeStickerPng', 'toggleKodeManualMode', 'triggerQuickSyncNow', 'openInventarisWithKondisi', 'openSplitConditionDialog', 'triggerQuickPhotoUpload', 'renderOpnameProgress', 'openInventarisWithLokasi', 'getItemDivisiCode', 'onTplFilterChange', 'DIVISI_LABELS', 'btnPrintMassQR']) {
+    for (const jsMarker of ['canUserManageTemplate', 'printTemplatedStickers', 'downloadCompositeStickerPng', 'toggleKodeManualMode', 'triggerQuickSyncNow', 'openInventarisWithKondisi', 'openSplitConditionDialog', 'triggerQuickPhotoUpload', 'renderOpnameProgress', 'openInventarisWithLokasi', 'getItemDivisiCode', 'onTplFilterChange', 'DIVISI_LABELS', 'btnPrintMassQR', 'DEFAULT_LOKASI_OPTIONS', 'getMergedLokasiOptions', 'Astra 1', 'Astra 2', 'Astra 3', 'Astri 1', 'Astri 2', 'Astri 3', 'Rooftop Astra', 'Rooftop Astri']) {
       assert.ok(appJs.includes(jsMarker), `app.js missing marker: ${jsMarker}`);
     }
     assert.ok(!freshHtml.includes('id="btnTemplateStiker"'), 'Duplicate Template Stiker shortcut button should be removed');
