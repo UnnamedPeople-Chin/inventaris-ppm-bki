@@ -18,6 +18,7 @@ const {
   nowStr,
   qrPathForKode,
   generateNextKodeBarang,
+  inferDivisiCode,
   getStats,
   mapInventarisRow,
   mapUserRow,
@@ -297,18 +298,7 @@ function getItemDivisiCode(item) {
   const kode = String((item && item.kodeBarang) || '').trim().toUpperCase();
   const dotIdx = kode.indexOf('.');
   if (dotIdx > 0) return kode.slice(0, dotIdx);
-  const lok = String((item && item.lokasi) || '').trim().toLowerCase();
-  if (/divor|olahraga/.test(lok)) return 'DVR';
-  if (/humed|media/.test(lok)) return 'HMD';
-  if (/bnc|kebersihan/.test(lok)) return 'BNC';
-  if (/khodijah/.test(lok)) return 'KHD';
-  if (/astri/.test(lok)) return 'ASR';
-  if (/astra/.test(lok)) return 'AST';
-  if (/rooftop/.test(lok)) return 'RFT';
-  if (/kantor|pendidikan|belajar/.test(lok)) return 'PND';
-  if (/kemahasiswaan|kamha/.test(lok)) return 'KMH';
-  if (/dapur|rumah tangga|\brt\b/.test(lok)) return 'RT';
-  return 'PPM';
+  return inferDivisiCode('', item && item.lokasi);
 }
 
 function filterInventaris(items, query = {}) {

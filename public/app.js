@@ -42,6 +42,7 @@
         BNC: 'Divisi BNC',
         HMD: 'Divisi HUMED',
         KMH: 'Kemahasiswaan',
+        KMD: 'Divisi Kemandirian',
         RT: 'Rumah Tangga',
         AST: 'Asrama ASTRA',
         ASR: 'Asrama ASTRI',
@@ -54,7 +55,7 @@
         'Astra 1', 'Astra 2', 'Astra 3',
         'Astri 1', 'Astri 2', 'Astri 3',
         'Basement', 'Aula', 'Masjid',
-        'Divisi DIVOR', 'Divisi BNC', 'Divisi HUMED', 'LEMARI DIVOR'
+        'Divisi DIVOR', 'Divisi BNC', 'Divisi HUMED', 'Divisi Kemandirian', 'LEMARI DIVOR'
     ];
     const idTextCollator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
 
@@ -77,6 +78,7 @@
 
     function buildDivisiOptionsHtml(items) {
         const counts = {};
+        Object.keys(DIVISI_LABELS).forEach(code => { counts[code] = 0; });
         (items || []).forEach(item => {
             const code = getItemDivisiCode(item);
             if (code) counts[code] = (counts[code] || 0) + 1;
@@ -2565,7 +2567,7 @@
         'Lainnya': 'L'
     };
 
-    const KNOWN_DIVISI_CODES = ['DVR', 'PND', 'BNC', 'HMD', 'KMH', 'RT', 'AST', 'ASR', 'KHD', 'RFT', 'PPM'];
+    const KNOWN_DIVISI_CODES = Object.keys(DIVISI_LABELS);
 
     function inferDivisiCode(divSelectVal, lokasiVal) {
         const explicit = String(divSelectVal || '').trim().toUpperCase();
@@ -2580,6 +2582,7 @@
         if (/rooftop/.test(lok)) return 'RFT';
         if (/kantor|pendidikan|belajar/.test(lok)) return 'PND';
         if (/kemahasiswaan|kamha/.test(lok)) return 'KMH';
+        if (/kemandirian|mandiri|\bkmd\b/.test(lok)) return 'KMD';
         if (/dapur|rumah tangga|\brt\b/.test(lok)) return 'RT';
         return 'PPM';
     }

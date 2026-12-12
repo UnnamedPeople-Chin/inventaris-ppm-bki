@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aset-ppm-bki-v9';
+const CACHE_NAME = 'aset-ppm-bki-v10';
 const STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/app.css',

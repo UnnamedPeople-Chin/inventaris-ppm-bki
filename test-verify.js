@@ -416,6 +416,30 @@ async function runTests() {
     assert.equal(autoAddJson.kodeBarang, 'DVR.E002', 'Expected auto-generated code DVR.E002');
     assert.equal((await api(`/api/inventaris/${autoAddJson.id}`, { method: 'DELETE', sessionId: adminSid })).status, 200);
 
+    const kmdAddInv = await api('/api/inventaris', {
+      method: 'POST',
+      sessionId: adminSid,
+      body: {
+        namaBarang: 'Etalase Auto Test',
+        tahun: '2026',
+        bulan: 'November',
+        kategori: 'Elektronik',
+        lokasi: 'Divisi Kemandirian',
+        kondisi: 'Baik',
+        jumlah: 1
+      }
+    });
+    assert.equal(kmdAddInv.status, 200);
+    const kmdAddJson = await kmdAddInv.json();
+    assert.equal(kmdAddJson.success, true);
+    assert.equal(kmdAddJson.kodeBarang, 'KMD.E001', 'Expected auto-generated code KMD.E001');
+    const repKmdRes = await api('/api/report/print?divisi=KMD', { sessionId: adminSid });
+    assert.equal(repKmdRes.status, 200);
+    const repKmdHtml = await repKmdRes.text();
+    assert.ok(repKmdHtml.includes('Divisi: KMD'), 'Filtered KMD report should show Divisi badge');
+    assert.ok(repKmdHtml.includes('KMD.E001'), 'Filtered KMD report should include KMD.E001');
+    assert.equal((await api(`/api/inventaris/${kmdAddJson.id}`, { method: 'DELETE', sessionId: adminSid })).status, 200);
+
     // Self-delete user rejected
     const selfDel = await api(`/api/users/${adminData.user.id}`, { method: 'DELETE', sessionId: adminSid });
     assert.equal(selfDel.status, 400);
@@ -840,13 +864,13 @@ async function runTests() {
     assert.equal(appJsRes.status, 200);
     const appJs = await appJsRes.text();
 
-    for (const marker of ['href="/app.css"', 'src="/app.js"', 'templatePage', 'menuTemplate', 'stickerPreviewStage', 'id="userRoleInput"', '<option value="PIC">', 'role="dialog"', 'role="status"', 'aria-current="page"', 'rel="icon"', 'property="og:image"', '/uploads/logo_ppm.png', '/uploads/logo_ppm.jpeg', 'property="og:description"', 'login-bg-img', '/uploads/depan_ppm_landscape.jpg', 'kodeDivisi', 'DVR.E001', 'mobileBottomNav', 'sidebarBackdrop', 'kodeModeBadge', 'manifest.webmanifest', 'topbarSyncTools', 'command="--sort"', 'bulkActionBar', 'laporanOpnameSection', 'tabBtnOpname', 'id="filterDivisi"', 'id="tplFilterDivisi"', 'id="btnPrintMassQR"', 'onTplFilterChange()']) {
+    for (const marker of ['href="/app.css"', 'src="/app.js"', 'templatePage', 'menuTemplate', 'stickerPreviewStage', 'id="userRoleInput"', '<option value="PIC">', 'role="dialog"', 'role="status"', 'aria-current="page"', 'rel="icon"', 'property="og:image"', '/uploads/logo_ppm.png', '/uploads/logo_ppm.jpeg', 'property="og:description"', 'login-bg-img', '/uploads/depan_ppm_landscape.jpg', 'kodeDivisi', 'DVR.E001', 'mobileBottomNav', 'sidebarBackdrop', 'kodeModeBadge', 'manifest.webmanifest', 'topbarSyncTools', 'command="--sort"', 'bulkActionBar', 'laporanOpnameSection', 'tabBtnOpname', 'id="filterDivisi"', 'id="tplFilterDivisi"', 'id="btnPrintMassQR"', 'onTplFilterChange()', 'value="KMD"', 'Divisi Kemandirian']) {
       assert.ok(freshHtml.includes(marker), `index.html missing marker: ${marker}`);
     }
     for (const cssMarker of ['scroll-padding-block-start', 'progress.opname-progress', '.bulk-action-bar', '.topbar-sync-pill', '#filterDivisi']) {
       assert.ok(appCss.includes(cssMarker), `app.css missing marker: ${cssMarker}`);
     }
-    for (const jsMarker of ['canUserManageTemplate', 'printTemplatedStickers', 'downloadCompositeStickerPng', 'toggleKodeManualMode', 'triggerQuickSyncNow', 'openInventarisWithKondisi', 'openSplitConditionDialog', 'triggerQuickPhotoUpload', 'renderOpnameProgress', 'openInventarisWithLokasi', 'getItemDivisiCode', 'onTplFilterChange', 'DIVISI_LABELS', 'btnPrintMassQR', 'DEFAULT_LOKASI_OPTIONS', 'getMergedLokasiOptions', 'Astra 1', 'Astra 2', 'Astra 3', 'Astri 1', 'Astri 2', 'Astri 3', 'Rooftop Astra', 'Rooftop Astri']) {
+    for (const jsMarker of ['canUserManageTemplate', 'printTemplatedStickers', 'downloadCompositeStickerPng', 'toggleKodeManualMode', 'triggerQuickSyncNow', 'openInventarisWithKondisi', 'openSplitConditionDialog', 'triggerQuickPhotoUpload', 'renderOpnameProgress', 'openInventarisWithLokasi', 'getItemDivisiCode', 'onTplFilterChange', 'DIVISI_LABELS', 'btnPrintMassQR', 'DEFAULT_LOKASI_OPTIONS', 'getMergedLokasiOptions', 'Astra 1', 'Astra 2', 'Astra 3', 'Astri 1', 'Astri 2', 'Astri 3', 'Rooftop Astra', 'Rooftop Astri', 'KMD', 'Divisi Kemandirian']) {
       assert.ok(appJs.includes(jsMarker), `app.js missing marker: ${jsMarker}`);
     }
     assert.ok(!freshHtml.includes('id="btnTemplateStiker"'), 'Duplicate Template Stiker shortcut button should be removed');

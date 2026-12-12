@@ -125,6 +125,7 @@ function inferDivisiCode(divisi, lokasi) {
   if (/rooftop/.test(lok)) return 'RFT';
   if (/kantor|pendidikan|belajar/.test(lok)) return 'PND';
   if (/kemahasiswaan|kamha/.test(lok)) return 'KMH';
+  if (/kemandirian|mandiri|\bkmd\b/.test(lok)) return 'KMD';
   if (/dapur|rumah tangga|\brt\b/.test(lok)) return 'RT';
   return 'PPM';
 }
