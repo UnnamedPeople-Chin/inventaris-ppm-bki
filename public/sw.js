@@ -1,7 +1,9 @@
-const CACHE_NAME = 'aset-ppm-bki-v10';
+const CACHE_NAME = 'aset-ppm-bki-v11';
 const STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/app.css',
+  '/ui-controls.css',
+  '/ui-controls.js',
   '/app.js',
   '/ink-bleed.js',
   '/vendor/html2canvas.min.js',
@@ -38,10 +40,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname === '/' || url.pathname === '/app.css' || url.pathname === '/app.js' || url.pathname === '/ink-bleed.js' || req.mode === 'navigate') {
+  if (url.pathname.startsWith('/api/') || url.pathname === '/' || url.pathname === '/app.css' || url.pathname === '/ui-controls.css' || url.pathname === '/ui-controls.js' || url.pathname === '/app.js' || url.pathname === '/ink-bleed.js' || req.mode === 'navigate') {
     event.respondWith(
       fetch(req).then((res) => {
-        if (res && res.ok && (url.pathname === '/app.css' || url.pathname === '/app.js' || url.pathname === '/ink-bleed.js')) {
+        if (res && res.ok && (url.pathname === '/app.css' || url.pathname === '/ui-controls.css' || url.pathname === '/ui-controls.js' || url.pathname === '/app.js' || url.pathname === '/ink-bleed.js')) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
         }

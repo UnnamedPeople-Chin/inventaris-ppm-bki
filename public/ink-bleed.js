@@ -364,7 +364,7 @@
         var extraCss =
           '*,*::before,*::after{box-shadow:none !important;transition:none !important;animation:none !important}' +
           'html2canvaspseudoelement{color:inherit !important}' +
-          '.toast-container,.initial-loader{display:none !important}';
+          '.toast-container,.initial-loader,.ui-tooltip,.ui-popover{display:none !important}';
         if (sy > 0) {
           extraCss +=
             '.main-content{position:relative !important}' +
@@ -686,7 +686,7 @@
   function isIgnoredMutation(mutation) {
     var el = mutation.target && mutation.target.nodeType === 1 ? mutation.target : (mutation.target && mutation.target.parentElement);
     if (!el || !el.closest) return false;
-    return Boolean(el.closest('.toast-container, #topbarSyncPill, .ink-canvas'));
+    return Boolean(el.closest('.toast-container, #topbarSyncPill, .ink-canvas, .ui-tooltip'));
   }
 
   function init() {

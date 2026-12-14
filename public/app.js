@@ -187,7 +187,9 @@
                 if (a && a.didOpen) return Promise.resolve({ isConfirmed: false });
                 if (a && a.showCancelButton) {
                     const msg = (a.title ? a.title + '\n' : '') + (a.text || (a.html ? a.html.replace(/<[^>]+>/g, ' ') : 'Lanjutkan?'));
-                    return Promise.resolve({ isConfirmed: window.confirm(msg) });
+                    return window.PPMControls && window.PPMControls.confirm
+                        ? window.PPMControls.confirm({ title: a.title || 'Konfirmasi', text: msg })
+                        : Promise.resolve({ isConfirmed: false });
                 }
                 if (a && a.title) showToast(a.title, a.icon || 'info');
                 return Promise.resolve({ isConfirmed: true });
@@ -200,6 +202,7 @@
     function initAppOnce() {
         if (window.__ppmAppInitialized) return;
         window.__ppmAppInitialized = true;
+        if (window.PPMControls) window.PPMControls.enhanceAll();
         setupPwaSupport();
         setupSortableInventarisTable();
         setupHashNavigationAndShortcuts();
@@ -527,6 +530,7 @@
         if (datalist) {
             datalist.innerHTML = mergedLoks.map(l => `<option value="${escHtml(l)}">`).join('');
         }
+        if (window.PPMControls) window.PPMControls.syncAll();
     }
 
     // ==========================================
@@ -2678,6 +2682,7 @@
         clearInventoryFile();
         const splitBtn = document.getElementById('btnSplitCondition');
         if (splitBtn) splitBtn.style.display = 'none';
+        if (window.PPMControls) window.PPMControls.syncAll();
         openAccessibleModal('inventarisModal');
     }
 
@@ -2718,6 +2723,7 @@
 
         const splitBtn = document.getElementById('btnSplitCondition');
         if (splitBtn) splitBtn.style.display = (Number(item.jumlah) >= 2) ? 'inline-flex' : 'none';
+        if (window.PPMControls) window.PPMControls.syncAll();
         openAccessibleModal('inventarisModal');
     }
 
@@ -3592,6 +3598,7 @@
                 : 'Belum ada gambar kustom (memakai latar bawaan).';
         }
         if (removeBtn) removeBtn.style.display = t.imageUrl ? 'inline-flex' : 'none';
+        if (window.PPMControls) window.PPMControls.syncAll();
     }
 
     function onTplControlChange() {
@@ -4231,14 +4238,64 @@
     function closeModal() { closeAccessibleModal('inventarisModal'); }
     function closeQRModal() { closeAccessibleModal('qrModal'); }
 
-    function showToast(message, type = 'info') {
+    function showToast(message, type = 'info', opts = {}) {
         const container = document.getElementById('toastContainer');
-        const toast = document.createElement('div');
-        toast.className = `toast ${type}`;
-        const icons = { success: 'fa-check-circle', error: 'fa-times-circle', warning: 'fa-exclamation-triangle', info: 'fa-info-circle' };
-        toast.innerHTML = `<i class="fas ${icons[type] || icons.info} toast-icon" aria-hidden="true"></i><div class="toast-message">${escHtml(message)}</div>`;
-        container.appendChild(toast);
-        setTimeout(() => { toast.style.animation = 'slideIn 0.3s reverse'; toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 3000);
+        if (!container) return;
+        const duration = Number(opts.duration) || 3500;
+        const title = opts.title || '';
+        const item = document.createElement('div');
+        item.className = `toast-item ${type}`;
+        item.style.setProperty('--toast-duration', `${duration}ms`);
+        const iconCls = type === 'success' ? 'fa-check'
+            : (type === 'error' ? 'fa-exclamation-triangle'
+            : (type === 'warning' ? 'fa-bell' : 'fa-info'));
+        item.innerHTML = `
+            <span class="toast-icon-wrap"><i class="fas ${iconCls}" aria-hidden="true"></i></span>
+            <div class="toast-content">
+                ${title ? `<div class="toast-title">${escHtml(title)}</div>` : ''}
+                <div class="toast-body">${escHtml(message)}</div>
+            </div>
+            <div class="toast-actions">
+                ${opts.actionLabel ? `<button type="button" class="toast-action-btn">${escHtml(opts.actionLabel)}</button>` : ''}
+                <button type="button" class="toast-close-btn" aria-label="Tutup notifikasi"><i class="fas fa-times" aria-hidden="true"></i></button>
+            </div>
+            <div class="toast-progress" aria-hidden="true"></div>
+        `;
+        let closeTimer = null;
+        let remaining = duration;
+        let startedAt = Date.now();
+        const removeSlow = () => {
+            if (item.classList.contains('is-closing')) return;
+            item.classList.add('is-closing');
+            setTimeout(() => item.remove(), 160);
+        };
+        const scheduleClose = (ms) => {
+            clearTimeout(closeTimer);
+            startedAt = Date.now();
+            remaining = ms;
+            closeTimer = setTimeout(removeSlow, ms);
+        };
+        item.addEventListener('mouseenter', () => {
+            clearTimeout(closeTimer);
+            remaining = Math.max(400, remaining - (Date.now() - startedAt));
+        });
+        item.addEventListener('mouseleave', () => scheduleClose(remaining));
+        item.querySelector('.toast-close-btn').addEventListener('click', () => {
+            clearTimeout(closeTimer);
+            removeSlow();
+        });
+        if (opts.actionLabel && typeof opts.onAction === 'function') {
+            item.querySelector('.toast-action-btn').addEventListener('click', () => {
+                clearTimeout(closeTimer);
+                item.remove();
+                opts.onAction();
+            });
+        }
+        container.appendChild(item);
+        while (container.children.length > 4) {
+            container.firstElementChild.remove();
+        }
+        scheduleClose(duration);
     }
 
     document.addEventListener('keydown', function(event) {

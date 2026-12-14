@@ -24,6 +24,7 @@
     <script src="/vendor/chart.umd.min.js"></script>
     <script src="/vendor/sweetalert2.all.min.js"></script>
     <link rel="stylesheet" href="/app.css">
+    <link rel="stylesheet" href="/ui-controls.css">
 </head>
 <body>
     <a href="#mainContent" class="skip-link">Lewati ke konten utama</a>
@@ -533,7 +534,7 @@
                                                     <option value="500">Medium</option>
                                                     <option value="400">Regular</option>
                                                 </select>
-                                                <input type="color" id="tpl_kode_color" value="#1e3a8a" aria-label="Warna kode aset" onchange="onTplControlChange()" style="width: 30px; height: 24px; border: none; cursor: pointer;">
+                                                <input type="color" id="tpl_kode_color" value="#1e3a8a" aria-label="Warna kode aset" onchange="onTplControlChange()">
                                             </div>
                                         </div>
                                         <div class="tpl-range-row"><span>X / Y</span><div style="display:flex; gap:6px;"><input type="range" id="tpl_kode_x" min="5" max="95" step="0.5" oninput="onTplControlChange()"><input type="range" id="tpl_kode_y" min="5" max="95" step="0.5" oninput="onTplControlChange()"></div><strong id="val_tpl_kode_xy">50,74</strong></div>
@@ -554,7 +555,7 @@
                                                     <option value="500">Medium</option>
                                                     <option value="400">Regular</option>
                                                 </select>
-                                                <input type="color" id="tpl_nama_color" value="#0f172a" aria-label="Warna nama barang" onchange="onTplControlChange()" style="width: 30px; height: 24px; border: none; cursor: pointer;">
+                                                <input type="color" id="tpl_nama_color" value="#0f172a" aria-label="Warna nama barang" onchange="onTplControlChange()">
                                             </div>
                                         </div>
                                         <div class="tpl-range-row"><span>X / Y</span><div style="display:flex; gap:6px;"><input type="range" id="tpl_nama_x" min="5" max="95" step="0.5" oninput="onTplControlChange()"><input type="range" id="tpl_nama_y" min="5" max="95" step="0.5" oninput="onTplControlChange()"></div><strong id="val_tpl_nama_xy">50,84</strong></div>
@@ -575,7 +576,7 @@
                                                     <option value="500" selected>Medium</option>
                                                     <option value="400">Regular</option>
                                                 </select>
-                                                <input type="color" id="tpl_lokasi_color" value="#475569" aria-label="Warna lokasi" onchange="onTplControlChange()" style="width: 30px; height: 24px; border: none; cursor: pointer;">
+                                                <input type="color" id="tpl_lokasi_color" value="#475569" aria-label="Warna lokasi" onchange="onTplControlChange()">
                                             </div>
                                         </div>
                                         <div class="tpl-range-row"><span>X / Y</span><div style="display:flex; gap:6px;"><input type="range" id="tpl_lokasi_x" min="5" max="95" step="0.5" oninput="onTplControlChange()"><input type="range" id="tpl_lokasi_y" min="5" max="95" step="0.5" oninput="onTplControlChange()"></div><strong id="val_tpl_lokasi_xy">50,92</strong></div>
@@ -982,7 +983,7 @@
                                     </div>
                                     <div class="form-group" style="display: flex; align-items: flex-end; padding-bottom: 8px;">
                                         <label for="sync_auto_sync" style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--dark);">
-                                            <input type="checkbox" id="sync_auto_sync" style="width: 18px; height: 18px;">
+                                            <input type="checkbox" id="sync_auto_sync">
                                             Auto-Sync 2 Arah Web &lt;-&gt; Google Sheets (cek tiap 30 detik)
                                         </label>
                                     </div>
@@ -1306,6 +1307,7 @@
 
 <script src="/vendor/html2canvas.min.js"></script>
 <script src="/ink-bleed.js"></script>
+<script src="/ui-controls.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
