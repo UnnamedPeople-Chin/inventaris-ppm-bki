@@ -56,6 +56,14 @@
   box-shadow: 0 0 0 3px var(--ui-danger-soft) !important;
 }
 
+.ui-invalid-msg {
+  margin-top: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-danger-text);
+  line-height: 1.35;
+}
+
 /* ==================== SHARED FLOATING POPOVER SURFACE ==================== */
 .cs-popover,
 .ui-popover {
@@ -403,6 +411,11 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
+}
+
+.ui-date-clear[hidden],
+.ui-time-clear[hidden] {
+  display: none !important;
 }
 
 @media (hover: hover) {
@@ -778,9 +791,14 @@
   display: none !important;
 }
 
+label.ui-file-zone,
+.form-group label.ui-file-zone,
 .ui-file-zone {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   min-height: 82px;
+  margin-bottom: 0;
   padding: 14px 16px;
   border: 1.5px dashed var(--ui-border-strong);
   border-radius: var(--ui-radius-md);
@@ -792,9 +810,22 @@
   flex-direction: column;
   gap: 5px;
   text-align: center;
+  font-weight: 600;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ui-file-native-overlay {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  opacity: 0 !important;
+  cursor: pointer !important;
+  z-index: 2 !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 @media (hover: hover) {
@@ -905,7 +936,13 @@
   flex-shrink: 0;
 }
 
+label.ui-file-btn,
+.form-group label.ui-file-btn,
 .ui-file-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0;
   padding: 6px 10px;
   min-height: 32px;
   border-radius: 7px;
@@ -1537,11 +1574,22 @@ input[type="checkbox"].ui-switch:checked::after {
 
 /* ==================== RESPONSIVE & REDUCED MOTION ==================== */
 @media (max-width: 768px) {
-  .cs-trigger,
+  .cs-trigger {
+    min-height: 42px;
+    font-size: 13.5px;
+  }
+
   .ui-date-trigger,
   .ui-time-trigger {
     min-height: 42px;
-    font-size: 14px;
+    padding: 8px 9px;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  .ui-date-wrap.has-clear .ui-date-trigger,
+  .ui-time-wrap.has-clear .ui-time-trigger {
+    padding-right: 30px;
   }
 
   .ui-search-wrap.ui-search-table {

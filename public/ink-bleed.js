@@ -396,8 +396,20 @@
     entry.key = key;
   }
 
+  function isCoarsePointer() {
+    return Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  }
+
+  function isTypingTarget() {
+    var ae = document.activeElement;
+    if (!ae || !ae.tagName) return false;
+    var tag = ae.tagName.toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(ae.isContentEditable);
+  }
+
   function captureAll(force) {
     if (reduced.matches || document.hidden) return Promise.resolve(false);
+    if (!force && (isCoarsePointer() || isTypingTarget())) return Promise.resolve(false);
     if (!appActive() || typeof window.html2canvas !== 'function' || !ensureGL()) return Promise.resolve(false);
     if (running) {
       queued = true;
@@ -690,6 +702,7 @@
   }
 
   function init() {
+    if (isCoarsePointer()) return;
     var app = document.getElementById('appContainer');
     if (app && 'MutationObserver' in window) {
       new MutationObserver(function (records) {
@@ -706,7 +719,7 @@
     window.addEventListener('scroll', function () { schedule(400); }, { passive: true });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) schedule(400); });
     var toggle = document.getElementById('btnThemeToggle');
-    if (toggle) ['pointerenter', 'focus', 'touchstart'].forEach(function (ev) {
+    if (toggle) ['pointerenter', 'focus'].forEach(function (ev) {
       toggle.addEventListener(ev, function () { schedule(80); }, { passive: true });
     });
     if (document.fonts && document.fonts.ready) {

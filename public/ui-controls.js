@@ -22,6 +22,8 @@
   let activeCloser = null;
   let activePopoverEl = null;
   let activeTriggerWrap = null;
+  let activeOpenedAt = 0;
+  let activeOpenWidth = 0;
   let uidCounter = 1;
   let globalsReady = false;
   let observerTimer = 0;
@@ -36,6 +38,8 @@
       activeCloser = null;
       activePopoverEl = null;
       activeTriggerWrap = null;
+      activeOpenedAt = 0;
+      activeOpenWidth = 0;
       fn(Boolean(returnFocus));
     }
   }
@@ -46,6 +50,8 @@
     }
     activePopoverEl = popoverEl;
     activeTriggerWrap = wrapEl;
+    activeOpenedAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    activeOpenWidth = window.innerWidth;
     activeCloser = closeFn;
   }
 
@@ -54,6 +60,8 @@
       activeCloser = null;
       activePopoverEl = null;
       activeTriggerWrap = null;
+      activeOpenedAt = 0;
+      activeOpenWidth = 0;
     }
   }
 
@@ -168,21 +176,43 @@
   function attachInvalidRedirect(el, getVisualTarget, messageText) {
     if (el.__uiInvalidBound) return;
     el.__uiInvalidBound = true;
+    const clearMsg = () => {
+      const target = getVisualTarget();
+      if (target) target.classList.remove('ui-control-invalid');
+      const wrap = (el.closest && el.closest('.ui-file-wrap, .ui-date-wrap, .ui-time-wrap, .cs-wrap, .ui-num-wrap')) || el.parentElement;
+      if (wrap && wrap.parentElement) {
+        const msgEl = wrap.parentElement.querySelector(`.ui-invalid-msg[data-for="${CSS.escape(el.id || '')}"]`);
+        if (msgEl) msgEl.remove();
+      }
+    };
     el.addEventListener('invalid', (e) => {
       e.preventDefault();
       const target = getVisualTarget();
       if (!target) return;
       target.classList.add('ui-control-invalid');
+      if (messageText) {
+        const wrap = (el.closest && el.closest('.ui-file-wrap, .ui-date-wrap, .ui-time-wrap, .cs-wrap, .ui-num-wrap')) || el.parentElement;
+        if (wrap && wrap.parentElement) {
+          if (!el.id) el.id = nextId('ui_ctrl');
+          let msgEl = wrap.parentElement.querySelector(`.ui-invalid-msg[data-for="${CSS.escape(el.id)}"]`);
+          if (!msgEl) {
+            msgEl = document.createElement('div');
+            msgEl.className = 'ui-invalid-msg';
+            msgEl.setAttribute('role', 'alert');
+            msgEl.dataset.for = el.id;
+            wrap.insertAdjacentElement('afterend', msgEl);
+          }
+          msgEl.textContent = messageText;
+        }
+      }
       try { target.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
       if (typeof target.focus === 'function') target.focus({ preventScroll: true });
       if (typeof window.showToast === 'function' && messageText) {
         window.showToast(messageText, 'warning');
       }
     });
-    el.addEventListener('change', () => {
-      const target = getVisualTarget();
-      if (target) target.classList.remove('ui-control-invalid');
-    });
+    el.addEventListener('change', clearMsg);
+    el.addEventListener('input', clearMsg);
   }
 
   function bindGlobalEvents() {
@@ -207,10 +237,18 @@
       }
     });
 
-    window.addEventListener('resize', () => closeActive(false));
+    window.addEventListener('resize', () => {
+      if (!activePopoverEl) return;
+      if (Math.abs(window.innerWidth - activeOpenWidth) > 2) {
+        closeActive(false);
+      }
+    });
     document.addEventListener('close', () => closeActive(false), true);
     document.addEventListener('scroll', (e) => {
       if (!activePopoverEl) return;
+      if (activePopoverEl.classList.contains('is-sheet')) return;
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (now - activeOpenedAt < 250) return;
       if (e.target && e.target instanceof Node && activePopoverEl.contains(e.target)) return;
       closeActive(false);
     }, true);
@@ -226,11 +264,11 @@
         for (const r of records) {
           if (r.type !== 'childList' || r.addedNodes.length === 0) continue;
           const t = r.target;
-          if (t instanceof Element && t.closest('.ui-popover, .cs-popover, .ui-tooltip, .ui-file-card, .toast-container, .ink-canvas, .cs-list')) {
+          if (t instanceof Element && t.closest('.ui-popover, .cs-popover, .ui-tooltip, .ui-file-card, .ui-file-wrap, .toast-container, .ink-canvas, .cs-list, .html2canvas-container')) {
             continue;
           }
           for (const n of r.addedNodes) {
-            if (n instanceof Element && !n.matches('.ui-popover, .cs-popover, .ui-tooltip, .ui-popover-backdrop, .ink-canvas, .toast-item, .toast')) {
+            if (n instanceof Element && !n.matches('.ui-popover, .cs-popover, .ui-tooltip, .ui-popover-backdrop, .ink-canvas, .toast-item, .toast, .html2canvas-container, iframe')) {
               shouldScan = true;
               break;
             }
@@ -295,7 +333,11 @@
     const target = items[clamped];
     target.classList.add('is-active');
     inst.activeItem = target;
-    target.scrollIntoView({ block: 'nearest' });
+    const listEl = inst.list;
+    const tTop = target.offsetTop;
+    const tBot = tTop + target.offsetHeight;
+    if (tTop < listEl.scrollTop) listEl.scrollTop = tTop;
+    else if (tBot > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = tBot - listEl.clientHeight;
   }
 
   function renderSelectOptions(inst) {
@@ -1142,24 +1184,38 @@
     const inp = inst.input;
     const f = inp.files && inp.files[0];
     revokeFilePreview(inst);
+    if (inp.parentNode !== inst.wrap) inst.wrap.insertBefore(inp, inst.displayHost);
     inst.displayHost.innerHTML = '';
 
     if (!f) {
       const isImg = String(inp.accept || '').toLowerCase().includes('image');
-      const zone = document.createElement('button');
-      zone.type = 'button';
+      const zone = document.createElement('label');
       zone.className = 'ui-file-zone';
+      zone.setAttribute('for', inp.id);
+      zone.tabIndex = 0;
       zone.innerHTML = `
         <span class="ui-file-zone-icon"><i class="fas ${isImg ? 'fa-cloud-upload-alt' : 'fa-file-upload'}" aria-hidden="true"></i></span>
         <span class="ui-file-zone-title">${isImg ? 'Pilih Foto atau Tarik ke Sini' : 'Pilih File atau Tarik ke Sini'}</span>
         <span class="ui-file-zone-hint">${isImg ? 'Format JPG / PNG / WebP' : (inp.accept || 'Pilih berkas dari perangkat')}</span>
       `;
-      zone.addEventListener('click', () => inp.click());
+      inp.classList.remove('ui-native-hidden');
+      inp.classList.add('ui-file-native-overlay');
+      inp.tabIndex = -1;
+      zone.appendChild(inp);
+      zone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          inp.click();
+        }
+      });
       bindDropEvents(zone, inst);
       inst.displayHost.appendChild(zone);
       inst.focusTarget = zone;
       return;
     }
+
+    inp.classList.remove('ui-file-native-overlay');
+    inp.classList.add('ui-native-hidden');
 
     const card = document.createElement('div');
     card.className = 'ui-file-card';
@@ -1192,11 +1248,17 @@
 
     const actions = document.createElement('div');
     actions.className = 'ui-file-actions';
-    const changeBtn = document.createElement('button');
-    changeBtn.type = 'button';
+    const changeBtn = document.createElement('label');
     changeBtn.className = 'ui-file-btn';
+    changeBtn.setAttribute('for', inp.id);
+    changeBtn.tabIndex = 0;
     changeBtn.textContent = 'Ganti';
-    changeBtn.addEventListener('click', () => inp.click());
+    changeBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        inp.click();
+      }
+    });
 
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
@@ -1249,13 +1311,13 @@
       return;
     }
 
+    if (!inp.id) inp.id = nextId('ui_file');
     const wrap = document.createElement('div');
     wrap.className = 'ui-file-wrap';
     const parent = inp.parentNode;
     if (!parent) return;
     parent.insertBefore(wrap, inp);
     wrap.appendChild(inp);
-    inp.classList.add('ui-native-hidden');
     inp.tabIndex = -1;
     inp.setAttribute('aria-hidden', 'true');
 
