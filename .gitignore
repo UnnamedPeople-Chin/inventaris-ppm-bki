@@ -12,6 +12,7 @@ HANDOFF_LOKAL.md
 uploads/inv_*
 uploads/tpl_*
 uploads/img_*
+uploads/ttd_custom_*
 .env
 .env.*
 !.env.example

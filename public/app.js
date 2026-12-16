@@ -757,7 +757,13 @@
         const expanded = isMobile ? sidebar.classList.contains('active') : !sidebar.classList.contains('collapsed');
         document.querySelectorAll('.sidebar-toggle').forEach(btn => {
             btn.setAttribute('aria-expanded', String(expanded));
+            if (btn.closest('.sidebar-header')) {
+                const lbl = expanded ? 'Perkecil sidebar' : 'Perlebar sidebar';
+                btn.setAttribute('aria-label', lbl);
+                btn.setAttribute('title', lbl);
+            }
         });
+        if (window.PPMControls && window.PPMControls.tooltip) window.PPMControls.tooltip.hide();
     }
 
     function closeMobileSidebar() {
@@ -2121,6 +2127,10 @@
         document.getElementById('conf_alamat').value = data.alamat || '';
         document.getElementById('conf_kontak').value = data.kontak || '';
         document.getElementById('conf_kota_surat').value = data.kota_surat || '';
+        const jp = document.getElementById('conf_jabatan_pimpinan');
+        if (jp) jp.value = data.jabatan_pimpinan || 'Koordinator PPM';
+        const jpet = document.getElementById('conf_jabatan_petugas');
+        if (jpet) jpet.value = data.jabatan_petugas || 'Pengurus Barang';
         document.getElementById('conf_nama_kepsek').value = data.nama_kepsek || '';
         document.getElementById('conf_nip_kepsek').value = data.nip_kepsek || '';
         document.getElementById('conf_nama_petugas').value = data.nama_petugas || '';
@@ -2128,6 +2138,150 @@
 
         updateLogoPreview('kiri', data.logo_kiri);
         updateLogoPreview('kanan', data.logo_kanan);
+        updateSignaturePreview('pimpinan', data.ttd_pimpinan || '');
+        updateSignaturePreview('petugas', data.ttd_petugas || '');
+    }
+
+    function updateSignaturePreview(side, url) {
+        const input = document.getElementById('conf_ttd_' + side);
+        const img = document.getElementById('preview_ttd_' + side);
+        const placeholder = document.getElementById('placeholder_ttd_' + side);
+        const clrBtn = document.getElementById('btn_clear_ttd_' + side);
+        if (!input || !img || !placeholder) return;
+        const clean = String(url || '').trim();
+        input.value = clean;
+        if (clean) {
+            img.src = resolvePreviewUrl(clean);
+            img.style.display = 'block';
+            placeholder.style.display = 'none';
+            if (clrBtn) clrBtn.style.display = 'inline-flex';
+        } else {
+            img.removeAttribute('src');
+            img.style.display = 'none';
+            placeholder.style.display = 'block';
+            if (clrBtn) clrBtn.style.display = 'none';
+        }
+    }
+
+    function cleanSignatureImageToPng(file, removeWhiteBg) {
+        return new Promise((resolve, reject) => {
+            if (!removeWhiteBg) {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve({ dataUrl: String(e.target.result || ''), mime: file.type || 'image/png' });
+                reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+                reader.readAsDataURL(file);
+                return;
+            }
+            const objUrl = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                try {
+                    const maxDim = 760;
+                    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+                    const w = Math.max(1, Math.round((img.width || 1) * scale));
+                    const h = Math.max(1, Math.round((img.height || 1) * scale));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, w, h);
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const imageData = ctx.getImageData(0, 0, w, h);
+                    const data = imageData.data;
+                    let minX = w, minY = h, maxX = -1, maxY = -1;
+                    for (let y = 0; y < h; y++) {
+                        for (let x = 0; x < w; x++) {
+                            const i = (y * w + x) * 4;
+                            const origA = data[i + 3];
+                            if (origA < 10) { data[i + 3] = 0; continue; }
+                            const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                            if (lum >= 205) {
+                                data[i + 3] = 0;
+                            } else {
+                                const factor = Math.min(1, Math.max(0, (205 - lum) / 68));
+                                const nextA = Math.round(origA * factor);
+                                data[i + 3] = nextA;
+                                if (nextA > 14) {
+                                    data[i] = 15; data[i + 1] = 23; data[i + 2] = 42;
+                                    if (x < minX) minX = x;
+                                    if (y < minY) minY = y;
+                                    if (x > maxX) maxX = x;
+                                    if (y > maxY) maxY = y;
+                                }
+                            }
+                        }
+                    }
+                    ctx.putImageData(imageData, 0, 0);
+                    if (maxX >= minX && maxY >= minY) {
+                        const pad = 8;
+                        const cx0 = Math.max(0, minX - pad);
+                        const cy0 = Math.max(0, minY - pad);
+                        const cw = Math.min(w - cx0, maxX - minX + 1 + pad * 2);
+                        const ch = Math.min(h - cy0, maxY - minY + 1 + pad * 2);
+                        const trimCanvas = document.createElement('canvas');
+                        trimCanvas.width = Math.max(1, cw);
+                        trimCanvas.height = Math.max(1, ch);
+                        trimCanvas.getContext('2d').drawImage(canvas, cx0, cy0, cw, ch, 0, 0, cw, ch);
+                        resolve({ dataUrl: trimCanvas.toDataURL('image/png'), mime: 'image/png' });
+                    } else {
+                        resolve({ dataUrl: canvas.toDataURL('image/png'), mime: 'image/png' });
+                    }
+                } catch (err) {
+                    reject(err);
+                } finally {
+                    URL.revokeObjectURL(objUrl);
+                }
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(objUrl);
+                reject(new Error('Gagal memproses gambar TTD.'));
+            };
+            img.src = objUrl;
+        });
+    }
+
+    async function handleSignatureSelect(side) {
+        const fileInput = document.getElementById('file_ttd_' + side);
+        const file = fileInput && fileInput.files && fileInput.files[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+            showToast('Ukuran file TTD maksimal 2MB', 'warning');
+            fileInput.value = '';
+            return;
+        }
+        const loadEl = document.getElementById('loading_ttd_' + side);
+        const chkEl = document.getElementById('chk_clean_ttd_' + side);
+        if (loadEl) loadEl.style.display = 'block';
+        try {
+            const cleanBg = Boolean(chkEl && chkEl.checked);
+            const processed = await cleanSignatureImageToPng(file, cleanBg);
+            const base64Data = processed.dataUrl.split(',')[1] || processed.dataUrl;
+            const result = await apiRequest('/api/upload', {
+                method: 'POST',
+                body: {
+                    base64: base64Data,
+                    filename: 'ttd_' + side + '_' + Date.now() + '.png',
+                    type: processed.mime,
+                    category: 'signature'
+                }
+            });
+            if (result && result.success) {
+                updateSignaturePreview(side, result.url);
+                showToast('TTD berhasil diupload! Klik "Simpan Konfigurasi" untuk menerapkan.', 'success');
+            } else {
+                showToast('Upload TTD gagal: ' + ((result && result.message) || 'Unknown error'), 'error');
+            }
+        } catch (err) {
+            showToast('Upload TTD gagal: ' + err.message, 'error');
+        } finally {
+            if (loadEl) loadEl.style.display = 'none';
+            fileInput.value = '';
+        }
+    }
+
+    function clearSignature(side) {
+        updateSignaturePreview(side, '');
+        showToast('TTD dikosongkan. Klik "Simpan Konfigurasi" untuk menyimpan perubahan.', 'info');
     }
 
     function updateLogoPreview(side, url) {
@@ -2201,10 +2355,14 @@
             logo_kiri: document.getElementById('conf_logo_kiri').value,
             logo_kanan: document.getElementById('conf_logo_kanan').value,
             kota_surat: document.getElementById('conf_kota_surat').value,
+            jabatan_pimpinan: (document.getElementById('conf_jabatan_pimpinan') && document.getElementById('conf_jabatan_pimpinan').value) || 'Koordinator PPM',
+            jabatan_petugas: (document.getElementById('conf_jabatan_petugas') && document.getElementById('conf_jabatan_petugas').value) || 'Pengurus Barang',
             nama_kepsek: document.getElementById('conf_nama_kepsek').value,
             nip_kepsek: document.getElementById('conf_nip_kepsek').value,
             nama_petugas: document.getElementById('conf_nama_petugas').value,
-            nip_petugas: document.getElementById('conf_nip_petugas').value
+            nip_petugas: document.getElementById('conf_nip_petugas').value,
+            ttd_pimpinan: (document.getElementById('conf_ttd_pimpinan') && document.getElementById('conf_ttd_pimpinan').value) || '',
+            ttd_petugas: (document.getElementById('conf_ttd_petugas') && document.getElementById('conf_ttd_petugas').value) || ''
         };
 
         try {

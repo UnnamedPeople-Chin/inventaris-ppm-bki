@@ -230,7 +230,7 @@ async function runTests() {
     assert.equal(sysJson.data.stats.barangHilang, 7, 'Expected 7 barangHilang');
     assert.equal(sysJson.data.users.length, 5, 'Expected 5 users');
     assert.ok(sysJson.data.logs.length >= 23, 'Expected >= 23 logs');
-    assert.equal(Object.keys(sysJson.data.config).length, 12, 'Expected 12 config keys');
+    assert.equal(Object.keys(sysJson.data.config).length, 16, 'Expected 16 config keys (12 kop + 4 TTD/jabatan)');
     assert.equal(sysJson.data.config.logo_kanan, '/uploads/logo_ppm.png');
     assert.equal(sysJson.data.config.logo_kiri, '/uploads/logo_ldii.png');
     for (const u of sysJson.data.users) {
@@ -238,7 +238,7 @@ async function runTests() {
       assert.equal(u.passwordHash, undefined, 'Users payload must never expose passwordHash');
       assert.equal(u.password, undefined, 'Users payload must never expose password');
     }
-    console.log('   OK: 163 assets, 488 units (480 Baik, 1 Rusak, 7 Hilang), 5 users, 12 config.');
+    console.log('   OK: 163 assets, 488 units (480 Baik, 1 Rusak, 7 Hilang), 5 users, 16 config.');
 
     console.log('2. Verifying RBAC roles (dewan guru, pengurus, Admin)...');
     const db = app.locals.db;
@@ -972,6 +972,46 @@ async function runTests() {
       'Proxy request must inject absolute https://demo.trycloudflare.com og:image URL'
     );
     console.log('   OK: Custom Sticker Template API, Upload, Login Framing & OG Meta passed.');
+
+    // 11. Verify Editable Jabatan, Digital Signature Upload & Print Report HTML
+    console.log('11. Verifying Editable Jabatan, Digital TTD Upload & Report Print...');
+    const cfgBefore = await (await api('/api/config', { sessionId: adminSid })).json();
+    assert.equal(cfgBefore.data.jabatan_pimpinan, 'Koordinator PPM');
+    assert.equal(cfgBefore.data.nama_kepsek, 'Egi Jaelani');
+    assert.equal(cfgBefore.data.ttd_pimpinan, '/uploads/ttd_pimpinan_default.png');
+    assert.equal(cfgBefore.data.ttd_petugas, '');
+
+    const printDefHtml = await (await api('/api/report/print', { sessionId: adminSid })).text();
+    assert.ok(printDefHtml.includes('Koordinator PPM') && printDefHtml.includes('Egi Jaelani'));
+    assert.ok(printDefHtml.includes('alt="Tanda tangan pimpinan"') && printDefHtml.includes('data:image/png;base64,'));
+    assert.ok(!printDefHtml.includes('alt="Tanda tangan pengurus"'), 'Default TTD kanan harus kosong');
+
+    const onePxPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const sigUp = await api('/api/upload', {
+      method: 'POST',
+      sessionId: adminSid,
+      body: { base64: onePxPng, type: 'image/png', filename: 'sig_pengurus.png', category: 'signature' }
+    });
+    assert.equal(sigUp.status, 200);
+    const sigUpJson = await sigUp.json();
+    assert.ok(sigUpJson.url.startsWith('/uploads/ttd_custom_'));
+    uploadedFilesToClean.push(path.join(__dirname, 'uploads', path.basename(sigUpJson.url)));
+
+    const putCfg = await api('/api/config', {
+      method: 'PUT',
+      sessionId: adminSid,
+      body: {
+        jabatan_pimpinan: 'Koordinator PPM BKI',
+        jabatan_petugas: 'Koor Sarpras',
+        ttd_petugas: sigUpJson.url
+      }
+    });
+    assert.equal(putCfg.status, 200);
+
+    const printUpdHtml = await (await api('/api/report/print', { sessionId: adminSid })).text();
+    assert.ok(printUpdHtml.includes('Koordinator PPM BKI') && printUpdHtml.includes('Koor Sarpras'));
+    assert.ok(printUpdHtml.includes('alt="Tanda tangan pengurus"'));
+    console.log('   OK: Editable Jabatan, Digital TTD & Report Print passed.');
 
     // Keep unused warning quiet
     assert.ok(db);

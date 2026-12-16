@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aset-ppm-bki-v12';
+const CACHE_NAME = 'aset-ppm-bki-v13';
 const STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/app.css',
@@ -9,6 +9,7 @@ const STATIC_ASSETS = [
   '/vendor/html2canvas.min.js',
   '/uploads/logo_ppm.png',
   '/uploads/logo_ppm.jpeg',
+  '/uploads/ttd_pimpinan_default.png',
   '/uploads/depan_ppm_landscape.jpg',
   '/vendor/fontawesome/css/all.min.css',
   '/vendor/fonts/sticker-fonts.css',

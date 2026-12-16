@@ -305,6 +305,20 @@ function applyLocalLogoDefaults(configObj) {
   return cfg;
 }
 
+function applyTtdConfigDefaults(db) {
+  const insCfg = db.prepare('INSERT OR IGNORE INTO config (key, value) VALUES (?, ?)');
+  insCfg.run('jabatan_pimpinan', 'Koordinator PPM');
+  insCfg.run('jabatan_petugas', 'Pengurus Barang');
+  insCfg.run('ttd_pimpinan', '/uploads/ttd_pimpinan_default.png');
+  insCfg.run('ttd_petugas', '');
+
+  const curKep = db.prepare("SELECT value FROM config WHERE key = 'nama_kepsek'").get();
+  const curKepVal = curKep ? String(curKep.value || '').trim() : '';
+  if (!curKepVal || curKepVal === '(Nama Pimpinan)' || curKepVal === 'Nama Ketua PPM' || curKepVal === 'Egy Jaelani') {
+    db.prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run('nama_kepsek', 'Egi Jaelani');
+  }
+}
+
 function replaceDatabaseContents(db, dataset, opts = {}) {
   const inventaris = Array.isArray(dataset.inventaris) ? dataset.inventaris : [];
   const users = Array.isArray(dataset.users) ? dataset.users : [];
@@ -439,6 +453,7 @@ function replaceDatabaseContents(db, dataset, opts = {}) {
       if (!key) continue;
       insertCfg.run(key, v === null || v === undefined ? '' : String(v));
     }
+    applyTtdConfigDefaults(db);
 
     db.exec('COMMIT');
   } catch (err) {
@@ -680,6 +695,12 @@ function initDb(dbPath = DEFAULT_DB_PATH) {
   initState.run('last_sync_error', '');
 
   seedIfEmpty(db);
+
+  if (getSyncState(db, 'ttd_defaults_seeded_v1') !== '1') {
+    applyTtdConfigDefaults(db);
+    setSyncState(db, 'ttd_defaults_seeded_v1', '1');
+  }
+
   return db;
 }
 

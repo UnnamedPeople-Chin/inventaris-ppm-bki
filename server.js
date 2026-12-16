@@ -234,8 +234,12 @@ function imageToDataUri(url, uploadsDir) {
   if (str.startsWith('data:')) return str;
   if (str.startsWith('/uploads/')) {
     const fileName = path.basename(str);
-    const fullPath = path.resolve(uploadsDir, fileName);
-    if (fullPath.startsWith(path.resolve(uploadsDir)) && fs.existsSync(fullPath)) {
+    const primaryPath = path.resolve(uploadsDir, fileName);
+    const fallbackPath = path.resolve(UPLOADS_DIR, fileName);
+    const fullPath = (primaryPath.startsWith(path.resolve(uploadsDir)) && fs.existsSync(primaryPath))
+      ? primaryPath
+      : ((fallbackPath.startsWith(path.resolve(UPLOADS_DIR)) && fs.existsSync(fallbackPath)) ? fallbackPath : '');
+    if (fullPath) {
       const ext = path.extname(fileName).toLowerCase();
       const mimeMap = {
         '.jpg': 'image/jpeg',
@@ -1234,8 +1238,8 @@ function createApp(options = {}) {
   app.post('/api/upload', requireAuth, (req, res) => {
     const body = req.body || {};
     const category = String(body.category || 'inventory').trim().toLowerCase();
-    if (category === 'logo' && !isAdmin(req.user.role)) {
-      return res.status(403).json({ success: false, message: 'Akses ditolak: Hanya Admin yang dapat mengupload logo.' });
+    if ((category === 'logo' || category === 'signature') && !isAdmin(req.user.role)) {
+      return res.status(403).json({ success: false, message: 'Akses ditolak: Hanya Admin yang dapat mengupload logo atau tanda tangan.' });
     }
     if (category === 'template' && !canManageTemplate(req.user)) {
       return res.status(403).json({ success: false, message: 'Akses ditolak: Hanya Admin dan PIC yang dapat mengupload template stiker QR.' });
@@ -1270,7 +1274,9 @@ function createApp(options = {}) {
       return res.status(400).json({ success: false, message: 'Isi file bukan gambar PNG, JPG, WEBP, atau GIF yang valid.' });
     }
 
-    const prefix = category === 'logo' ? 'logo' : (category === 'template' ? 'tpl' : 'inv');
+    const prefix = category === 'logo'
+      ? 'logo'
+      : (category === 'signature' ? 'ttd_custom' : (category === 'template' ? 'tpl' : 'inv'));
     const outName = `${prefix}_${Date.now()}_${crypto.randomBytes(2).toString('hex')}${detected.ext}`;
     fs.mkdirSync(uploadsDir, { recursive: true });
     fs.writeFileSync(path.join(uploadsDir, outName), buf);
@@ -1298,6 +1304,8 @@ function createApp(options = {}) {
 
     const logoKiri = imageToDataUri(conf.logo_kiri, uploadsDir);
     const logoKanan = imageToDataUri(conf.logo_kanan, uploadsDir);
+    const ttdPimpinan = imageToDataUri(conf.ttd_pimpinan, uploadsDir);
+    const ttdPetugas = imageToDataUri(conf.ttd_petugas, uploadsDir);
 
     const instansi1 = escapeHtml(conf.instansi_baris1 || 'YAYASAN BINA KHOIRUL INSAN');
     const instansi2 = escapeHtml(conf.instansi_baris2 || 'PONDOK PESANTREN MAHASISWA BINA KHOIRUL INSAN');
@@ -1305,8 +1313,10 @@ function createApp(options = {}) {
     const alamat = escapeHtml(conf.alamat || 'Alamat Belum Diatur');
     const kontak = escapeHtml(conf.kontak || 'Kontak Belum Diatur');
     const kotaSurat = escapeHtml(conf.kota_surat || 'Semarang');
-    const namaKepsek = escapeHtml(conf.nama_kepsek || '(Nama Pimpinan)');
+    const jabatanPimpinan = escapeHtml(conf.jabatan_pimpinan || 'Koordinator PPM');
+    const namaKepsek = escapeHtml(conf.nama_kepsek || 'Egi Jaelani');
     const nipKepsek = String(conf.nip_kepsek || '-').trim();
+    const jabatanPetugas = escapeHtml(conf.jabatan_petugas || 'Pengurus Barang');
     const namaPetugas = escapeHtml(conf.nama_petugas || '(Nama Pengurus)');
     const nipPetugas = String(conf.nip_petugas || '-').trim();
 
@@ -1383,9 +1393,10 @@ function createApp(options = {}) {
     thead th { background-color: #e0e0e0; border: 1px solid #000; padding: 8px; text-align: center; font-weight: bold; text-transform: uppercase; }
     tbody td { border: 1px solid #000; padding: 6px; vertical-align: middle; }
     .text-center { text-align: center; }
-    .ttd-container { margin-top: 40px; width: 100%; display: table; font-family: Arial, sans-serif; font-size: 12px; page-break-inside: avoid; }
-    .ttd-box { display: table-cell; width: 30%; text-align: center; }
-    .spacer { height: 70px; }
+    .ttd-container { margin-top: 32px; width: 100%; display: table; font-family: Arial, sans-serif; font-size: 12px; page-break-inside: avoid; break-inside: avoid; }
+    .ttd-box { display: table-cell; width: 32%; text-align: center; vertical-align: top; line-height: 1.45; }
+    .ttd-sig-area { height: 68px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+    .ttd-img { max-height: 64px; max-width: 185px; width: auto; height: auto; object-fit: contain; mix-blend-mode: multiply; }
     @media print {
       body { padding: 0; }
       .print-toolbar { display: none !important; }
@@ -1436,9 +1447,9 @@ function createApp(options = {}) {
     </tbody>
   </table>
   <div class="ttd-container">
-    <div class="ttd-box"><br>Mengetahui,<br>Ketua PPM<br><div class="spacer"></div><b><u>${namaKepsek}</u></b>${nipKepsekLine}</div>
-    <div style="display: table-cell; width: 40%;"></div>
-    <div class="ttd-box">${kotaSurat}, ${escapeHtml(dateStr)}<br>Pengurus Barang<br><div class="spacer"></div><b><u>${namaPetugas}</u></b>${nipPetugasLine}</div>
+    <div class="ttd-box">Mengetahui,<br>${jabatanPimpinan}<div class="ttd-sig-area">${ttdPimpinan ? `<img src="${ttdPimpinan}" alt="Tanda tangan pimpinan" class="ttd-img">` : ''}</div><b><u>${namaKepsek}</u></b>${nipKepsekLine}</div>
+    <div style="display: table-cell; width: 36%;"></div>
+    <div class="ttd-box">${kotaSurat}, ${escapeHtml(dateStr)}<br>${jabatanPetugas}<div class="ttd-sig-area">${ttdPetugas ? `<img src="${ttdPetugas}" alt="Tanda tangan pengurus" class="ttd-img">` : ''}</div><b><u>${namaPetugas}</u></b>${nipPetugasLine}</div>
   </div>
   ${autoPrintScript}
 </body>
