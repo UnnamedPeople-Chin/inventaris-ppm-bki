@@ -1081,7 +1081,6 @@
         const canvas = document.getElementById('categoryChart');
         if (!canvas) return;
         const ctx = canvas.getContext('2d');
-        if (categoryChart) categoryChart.destroy();
 
         const groups = {};
         data.forEach(item => {
@@ -1101,26 +1100,45 @@
         const tickColor = chartTheme.text;
         const gridColor = chartTheme.border;
 
+        const nextLabels = sortedKeys.length ? sortedKeys : ['Belum Ada Data'];
+        const baikData = sortedKeys.length ? sortedKeys.map(k => groups[k].baik) : [0];
+        const rusakData = sortedKeys.length ? sortedKeys.map(k => groups[k].rusak) : [0];
+        const hilangData = sortedKeys.length ? sortedKeys.map(k => groups[k].hilang) : [0];
+
+        if (categoryChart && categoryChart.canvas === canvas) {
+            categoryChart.data.labels = nextLabels;
+            categoryChart.data.datasets[0].data = baikData;
+            categoryChart.data.datasets[1].data = rusakData;
+            categoryChart.data.datasets[2].data = hilangData;
+            categoryChart.options.plugins.legend.labels.color = tickColor;
+            categoryChart.options.scales.x.ticks.color = tickColor;
+            categoryChart.options.scales.y.ticks.color = tickColor;
+            categoryChart.options.scales.y.grid.color = gridColor;
+            categoryChart.update('none');
+            return;
+        }
+        if (categoryChart) categoryChart.destroy();
+
         categoryChart = new Chart(ctx, {
             type: 'bar',
             data: {
-                labels: sortedKeys.length ? sortedKeys : ['Belum Ada Data'],
+                labels: nextLabels,
                 datasets: [
                     {
                         label: 'Baik',
-                        data: sortedKeys.length ? sortedKeys.map(k => groups[k].baik) : [0],
+                        data: baikData,
                         backgroundColor: 'rgba(16, 185, 129, 0.86)',
                         borderRadius: 6
                     },
                     {
                         label: 'Rusak',
-                        data: sortedKeys.length ? sortedKeys.map(k => groups[k].rusak) : [0],
+                        data: rusakData,
                         backgroundColor: 'rgba(245, 158, 11, 0.88)',
                         borderRadius: 6
                     },
                     {
                         label: 'Hilang',
-                        data: sortedKeys.length ? sortedKeys.map(k => groups[k].hilang) : [0],
+                        data: hilangData,
                         backgroundColor: 'rgba(244, 63, 94, 0.86)',
                         borderRadius: 6
                     }
@@ -1147,24 +1165,37 @@
             if (retryCount < 25) setTimeout(() => renderChart(stats, retryCount + 1, skipAnimation), 300);
             return;
         }
-        const ctx = document.getElementById('inventoryChart').getContext('2d');
-        if (inventoryChart) inventoryChart.destroy();
+        const canvas = document.getElementById('inventoryChart');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
 
         const chartTheme = resolveChartThemeColors();
         const legendColor = chartTheme.text;
         const emptyColor = chartTheme.border;
 
         const total = (stats.barangBaik || 0) + (stats.barangRusak || 0) + (stats.barangHilang || 0);
+        const nextData = total > 0 ? [stats.barangBaik, stats.barangRusak, stats.barangHilang] : [1, 0, 0];
+        const nextBg = total > 0
+            ? ['rgba(16, 185, 129, 0.88)', 'rgba(245, 158, 11, 0.90)', 'rgba(244, 63, 94, 0.88)']
+            : [emptyColor, emptyColor, emptyColor];
+
+        if (inventoryChart && inventoryChart.canvas === canvas) {
+            inventoryChart.data.datasets[0].data = nextData;
+            inventoryChart.data.datasets[0].backgroundColor = nextBg;
+            inventoryChart.options.plugins.legend.labels.color = legendColor;
+            inventoryChart.update('none');
+            return;
+        }
+        if (inventoryChart) inventoryChart.destroy();
+
         inventoryChart = new Chart(ctx, {
             type: 'doughnut',
             data: {
                 labels: ['Kondisi Baik', 'Kondisi Rusak', 'Barang Hilang'],
                 datasets: [{
                     label: 'Unit Barang',
-                    data: total > 0 ? [stats.barangBaik, stats.barangRusak, stats.barangHilang] : [1, 0, 0],
-                    backgroundColor: total > 0
-                        ? ['rgba(16, 185, 129, 0.88)', 'rgba(245, 158, 11, 0.90)', 'rgba(244, 63, 94, 0.88)']
-                        : [emptyColor, emptyColor, emptyColor],
+                    data: nextData,
+                    backgroundColor: nextBg,
                     borderWidth: 0,
                     spacing: 2
                 }]

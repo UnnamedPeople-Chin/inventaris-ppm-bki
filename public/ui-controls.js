@@ -27,6 +27,7 @@
   let uidCounter = 1;
   let globalsReady = false;
   let observerTimer = 0;
+  const pendingMutationRoots = new Set();
 
   function nextId(prefix) {
     return `${prefix}_${uidCounter++}`;
@@ -260,25 +261,40 @@
 
     if (typeof MutationObserver === 'function' && document.body) {
       new MutationObserver((records) => {
-        let shouldScan = false;
         for (const r of records) {
           if (r.type !== 'childList' || r.addedNodes.length === 0) continue;
           const t = r.target;
-          if (t instanceof Element && t.closest('.ui-popover, .cs-popover, .ui-tooltip, .ui-file-card, .ui-file-wrap, .toast-container, .ink-canvas, .cs-list, .html2canvas-container')) {
+          if (!(t instanceof Element)) continue;
+          if (t.closest('.ui-popover, .cs-popover, .ui-tooltip, .ui-file-card, .ui-file-wrap, .toast-container, .ink-canvas, .cs-list, .html2canvas-container, #notifPanelList')) {
             continue;
           }
           for (const n of r.addedNodes) {
-            if (n instanceof Element && !n.matches('.ui-popover, .cs-popover, .ui-tooltip, .ui-popover-backdrop, .ink-canvas, .toast-item, .toast, .html2canvas-container, iframe')) {
-              shouldScan = true;
-              break;
+            if (!(n instanceof Element)) continue;
+            if (n.matches('.ui-popover, .cs-popover, .ui-tooltip, .ui-popover-backdrop, .ink-canvas, .toast-item, .toast, .html2canvas-container, iframe')) {
+              continue;
+            }
+            if (n.matches('select, input, [title]') || (n.querySelector && n.querySelector('select, input, [title]'))) {
+              pendingMutationRoots.add(t === document.body ? n : t);
+              if (t !== document.body) break;
             }
           }
-          if (shouldScan) break;
         }
-        if (shouldScan && !observerTimer) {
+        if (pendingMutationRoots.size > 0 && !observerTimer) {
           observerTimer = requestAnimationFrame(() => {
             observerTimer = 0;
-            enhanceAll(document);
+            const roots = [...pendingMutationRoots];
+            pendingMutationRoots.clear();
+            for (const root of roots) {
+              if (!root.isConnected) continue;
+              let nested = false;
+              for (const other of roots) {
+                if (other !== root && other.isConnected && other.contains(root)) {
+                  nested = true;
+                  break;
+                }
+              }
+              if (!nested) enhanceAll(root);
+            }
           });
         }
       }).observe(document.body, { childList: true, subtree: true });
@@ -288,6 +304,15 @@
   /* ==================== 1. CUSTOM SELECT ==================== */
   const selectInstances = new Map();
 
+  function pruneDetachedSelects() {
+    for (const [sel, inst] of selectInstances.entries()) {
+      if (!sel.isConnected) {
+        if (inst.observer) inst.observer.disconnect();
+        selectInstances.delete(sel);
+      }
+    }
+  }
+
   function isAutoWidthSelect(sel) {
     return Boolean(
       sel.closest('.left-controls, .right-controls, .bulk-bar, .pagination-left, .tpl-group-title') ||
@@ -296,7 +321,7 @@
       sel.classList.contains('chart-select') ||
       sel.classList.contains('tpl-weight-select') ||
       sel.classList.contains('page-size-select') ||
-      (sel.parentElement && getComputedStyle(sel.parentElement).display === 'flex' && sel.parentElement.children.length > 1 && !sel.closest('.filter-bar, .form-grid, .field-group'))
+      (sel.parentElement && sel.parentElement.style && sel.parentElement.style.display === 'flex' && sel.parentElement.children.length > 1 && !sel.closest('.filter-bar, .form-grid, .field-group'))
     );
   }
 
@@ -322,9 +347,23 @@
     if (activePopoverEl === inst.popover) renderSelectOptions(inst);
   }
 
-  function setSelectActiveIndex(inst, idx) {
-    const items = [...inst.list.querySelectorAll('.cs-option:not([aria-disabled="true"])')];
-    items.forEach((el) => el.classList.remove('is-active'));
+  function scrollSelectActiveIntoView(inst) {
+    const target = inst.activeItem;
+    if (!target) return;
+    const listEl = inst.list;
+    const tTop = target.offsetTop;
+    const tBot = tTop + target.offsetHeight;
+    if (tTop < listEl.scrollTop) listEl.scrollTop = tTop;
+    else if (tBot > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = tBot - listEl.clientHeight;
+  }
+
+  function setSelectActiveIndex(inst, idx, skipScroll, itemsList) {
+    const items = itemsList || [...inst.list.querySelectorAll('.cs-option:not([aria-disabled="true"])')];
+    if (inst.activeItem && inst.activeItem.parentNode === inst.list) {
+      inst.activeItem.classList.remove('is-active');
+    } else if (!itemsList) {
+      items.forEach((el) => el.classList.remove('is-active'));
+    }
     if (items.length === 0) {
       inst.activeItem = null;
       return;
@@ -333,41 +372,43 @@
     const target = items[clamped];
     target.classList.add('is-active');
     inst.activeItem = target;
-    const listEl = inst.list;
-    const tTop = target.offsetTop;
-    const tBot = tTop + target.offsetHeight;
-    if (tTop < listEl.scrollTop) listEl.scrollTop = tTop;
-    else if (tBot > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = tBot - listEl.clientHeight;
+    if (!skipScroll) scrollSelectActiveIntoView(inst);
   }
 
-  function renderSelectOptions(inst) {
+  function renderSelectOptions(inst, skipScroll) {
     const sel = inst.select;
     const q = (inst.searchInput ? inst.searchInput.value : '').trim().toLowerCase();
-    const opts = [...sel.options];
-    const useSearch = opts.length >= 8;
+    const opts = sel.options;
+    const len = opts.length;
+    const useSearch = len >= 8;
     inst.searchWrap.hidden = !useSearch;
 
-    const filtered = opts.filter((o) => !q || String(o.textContent || '').toLowerCase().includes(q));
-    if (filtered.length === 0) {
-      inst.list.innerHTML = '<li class="cs-empty" role="presentation">Tidak ada pilihan yang cocok.</li>';
-      inst.activeItem = null;
-      return;
-    }
+    const frag = document.createDocumentFragment();
+    const enabledItems = [];
+    let selectedIdx = -1;
+    const curVal = selectProtoDesc.get.call(sel);
 
-    inst.list.innerHTML = '';
-    let selectedItem = null;
-    for (const o of filtered) {
+    for (let i = 0; i < len; i++) {
+      const o = opts[i];
+      const textStr = o.textContent || o.value || '';
+      if (q && !textStr.toLowerCase().includes(q)) continue;
+
       const li = document.createElement('li');
       li.className = 'cs-option';
       li.setAttribute('role', 'option');
       li.dataset.value = o.value;
-      const isSel = o.value === sel.value;
+      const isSel = o.value === curVal;
       li.setAttribute('aria-selected', isSel ? 'true' : 'false');
-      if (o.disabled) li.setAttribute('aria-disabled', 'true');
+      if (o.disabled) {
+        li.setAttribute('aria-disabled', 'true');
+      } else {
+        enabledItems.push(li);
+        if (isSel && selectedIdx === -1) selectedIdx = enabledItems.length - 1;
+      }
 
       const lbl = document.createElement('span');
       lbl.className = 'cs-option-label';
-      lbl.textContent = o.textContent || o.value;
+      lbl.textContent = textStr;
 
       const chk = document.createElement('i');
       chk.className = 'fas fa-check cs-check';
@@ -375,19 +416,18 @@
 
       li.appendChild(lbl);
       li.appendChild(chk);
-      if (!o.disabled) {
-        li.addEventListener('click', (e) => {
-          e.stopPropagation();
-          selectOptionValue(inst, o.value);
-        });
-      }
-      inst.list.appendChild(li);
-      if (isSel) selectedItem = li;
+      frag.appendChild(li);
     }
 
-    const items = [...inst.list.querySelectorAll('.cs-option:not([aria-disabled="true"])')];
-    const startIdx = selectedItem ? items.indexOf(selectedItem) : 0;
-    setSelectActiveIndex(inst, Math.max(0, startIdx));
+    if (frag.childNodes.length === 0) {
+      inst.list.innerHTML = '<li class="cs-empty" role="presentation">Tidak ada pilihan yang cocok.</li>';
+      inst.activeItem = null;
+      return;
+    }
+
+    inst.list.innerHTML = '';
+    inst.list.appendChild(frag);
+    setSelectActiveIndex(inst, Math.max(0, selectedIdx), skipScroll, enabledItems);
   }
 
   function selectOptionValue(inst, value) {
@@ -409,7 +449,7 @@
     }
 
     if (inst.searchInput) inst.searchInput.value = '';
-    renderSelectOptions(inst);
+    renderSelectOptions(inst, true);
 
     const host = getHost(inst.select);
     host.appendChild(inst.popover);
@@ -421,6 +461,7 @@
     const maxAvail = Math.max(130, Math.min(320, pos.placeTop ? pos.spaceAbove : pos.spaceBelow));
     const searchReserve = inst.searchWrap && !inst.searchWrap.hidden ? 52 : 0;
     inst.list.style.maxHeight = `${Math.max(96, maxAvail - searchReserve)}px`;
+    scrollSelectActiveIntoView(inst);
 
     inst.trigger.setAttribute('aria-expanded', 'true');
     registerActive(inst.popover, inst.wrap, (returnFocus) => {
@@ -446,10 +487,7 @@
   function enhanceSelect(sel) {
     if (!(sel instanceof HTMLSelectElement)) return;
     if (sel.hasAttribute('data-native-control') || sel.multiple) return;
-    if (selectInstances.has(sel)) {
-      syncSelectTrigger(selectInstances.get(sel));
-      return;
-    }
+    if (selectInstances.has(sel)) return;
 
     const wrap = document.createElement('div');
     wrap.className = 'cs-wrap';
@@ -515,6 +553,13 @@
     popover.appendChild(list);
 
     const inst = { select: sel, wrap, trigger, triggerText, popover, searchWrap, searchInput, list, activeItem: null, observer: null };
+
+    list.addEventListener('click', (e) => {
+      const li = e.target && e.target.closest ? e.target.closest('.cs-option') : null;
+      if (!li || li.getAttribute('aria-disabled') === 'true') return;
+      e.stopPropagation();
+      selectOptionValue(inst, li.dataset.value);
+    });
 
     trigger.addEventListener('click', (e) => {
       e.preventDefault();
@@ -1858,18 +1903,23 @@
     document.addEventListener('scroll', () => hideTooltip(), true);
   }
 
+  function convertOneTitle(el) {
+    if (!el || el.tagName === 'IFRAME' || el.hasAttribute('data-native-control')) return;
+    const t = (el.getAttribute('title') || '').trim();
+    el.removeAttribute('title');
+    if (!t) return;
+    el.setAttribute('data-ui-tooltip', t);
+    if (!el.getAttribute('aria-label') && !el.textContent.trim()) {
+      el.setAttribute('aria-label', t);
+    }
+  }
+
   function convertTitles(root) {
     const scope = root && root.querySelectorAll ? root : document;
-    scope.querySelectorAll('[title]').forEach((el) => {
-      if (el.tagName === 'IFRAME' || el.hasAttribute('data-native-control')) return;
-      const t = (el.getAttribute('title') || '').trim();
-      el.removeAttribute('title');
-      if (!t) return;
-      el.setAttribute('data-ui-tooltip', t);
-      if (!el.getAttribute('aria-label') && !el.textContent.trim()) {
-        el.setAttribute('aria-label', t);
-      }
-    });
+    if (scope instanceof Element && scope.hasAttribute('title')) {
+      convertOneTitle(scope);
+    }
+    scope.querySelectorAll('[title]').forEach(convertOneTitle);
   }
 
   /* ==================== 11. CUSTOM CONFIRM ==================== */
@@ -1945,22 +1995,29 @@
     });
   }
 
+  function enhanceInputEl(inp) {
+    if (inp.type === 'date') enhanceDateInput(inp);
+    else if (inp.type === 'time') enhanceTimeInput(inp);
+    else if (inp.type === 'file') enhanceFileInput(inp);
+    else if (inp.type === 'number') enhanceNumberInput(inp);
+    else if (inp.type === 'range') enhanceRangeInput(inp);
+    else if (inp.type === 'color') enhanceColorInput(inp);
+    else if (inp.type === 'checkbox') enhanceCheckbox(inp);
+    else if (inp.type === 'search' || inp.classList.contains('table-search')) enhanceSearchInput(inp);
+  }
+
   /* ==================== PUBLIC ENTRYPOINTS ==================== */
   function enhanceAll(root) {
     bindGlobalEvents();
     bindTooltipGlobals();
+    if (selectInstances.size > 40) pruneDetachedSelects();
     const scope = root && root.querySelectorAll ? root : document;
+    if (scope instanceof Element && scope !== document.body) {
+      if (scope.tagName === 'SELECT') enhanceSelect(scope);
+      else if (scope.tagName === 'INPUT') enhanceInputEl(scope);
+    }
     scope.querySelectorAll('select').forEach(enhanceSelect);
-    scope.querySelectorAll('input').forEach((inp) => {
-      if (inp.type === 'date') enhanceDateInput(inp);
-      else if (inp.type === 'time') enhanceTimeInput(inp);
-      else if (inp.type === 'file') enhanceFileInput(inp);
-      else if (inp.type === 'number') enhanceNumberInput(inp);
-      else if (inp.type === 'range') enhanceRangeInput(inp);
-      else if (inp.type === 'color') enhanceColorInput(inp);
-      else if (inp.type === 'checkbox') enhanceCheckbox(inp);
-      else if (inp.type === 'search' || inp.classList.contains('table-search')) enhanceSearchInput(inp);
-    });
+    scope.querySelectorAll('input').forEach(enhanceInputEl);
     convertTitles(scope);
   }
 

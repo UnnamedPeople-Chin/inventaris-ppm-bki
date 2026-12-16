@@ -302,8 +302,7 @@
   }
 
   function renderScale() {
-    var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    return Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2);
+    return Math.min(window.devicePixelRatio || 1, 1.25);
   }
 
   function viewport() {
@@ -357,6 +356,17 @@
       windowHeight: v.h,
       logging: false,
       useCORS: true,
+      ignoreElements: function (el) {
+        if (!el || el.nodeType !== 1) return false;
+        if (el.hasAttribute && el.hasAttribute('data-html2canvas-ignore')) return true;
+        if (el.classList) {
+          if (el.classList.contains('page-content') && el.classList.contains('hidden')) return true;
+          if (el.classList.contains('modal') && !el.classList.contains('active')) return true;
+          if (el.classList.contains('toast-container') || el.classList.contains('initial-loader') || el.classList.contains('ui-tooltip') || el.classList.contains('ui-popover') || el.classList.contains('ink-canvas')) return true;
+        }
+        if (el.id === 'loginPage' && el.style && el.style.display === 'none') return true;
+        return false;
+      },
       onclone: function (doc) {
         // Disable transitions BEFORE flipping data-theme so computed colors settle immediately,
         // and let html2canvas synthetic ::before/::after nodes inherit the target theme color
@@ -450,9 +460,9 @@
         return false;
       } finally {
         capturePromise = null;
-        if (queued && !running) {
+        if (queued) {
           queued = false;
-          schedule(450);
+          dirty = true;
         }
       }
     })();
@@ -465,9 +475,9 @@
     captureTimer = window.setTimeout(function () { captureAll(false); }, delay == null ? 600 : delay);
   }
 
-  function markDirty(delay) {
+  function markDirty() {
     dirty = true;
-    schedule(delay == null ? 1000 : delay);
+    window.clearTimeout(captureTimer);
   }
 
   // ---------- compositing + drawing ----------
@@ -645,7 +655,7 @@
       // Keep valid light + dark GPU snapshots intact so reversing Dark <-> Light is instant.
       if (queued) {
         queued = false;
-        schedule(300);
+        dirty = true;
       }
     };
 
@@ -695,37 +705,14 @@
     return true;
   }
 
-  function isIgnoredMutation(mutation) {
-    var el = mutation.target && mutation.target.nodeType === 1 ? mutation.target : (mutation.target && mutation.target.parentElement);
-    if (!el || !el.closest) return false;
-    return Boolean(el.closest('.toast-container, #topbarSyncPill, .ink-canvas, .ui-tooltip'));
-  }
-
   function init() {
     if (isCoarsePointer()) return;
-    var app = document.getElementById('appContainer');
-    if (app && 'MutationObserver' in window) {
-      new MutationObserver(function (records) {
-        if (running) return;
-        for (var i = 0; i < records.length; i++) {
-          if (!isIgnoredMutation(records[i])) {
-            markDirty(1100);
-            return;
-          }
-        }
-      }).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
-    }
-    window.addEventListener('resize', function () { markDirty(450); });
-    window.addEventListener('scroll', function () { schedule(400); }, { passive: true });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) schedule(400); });
+    window.addEventListener('resize', markDirty);
     var toggle = document.getElementById('btnThemeToggle');
-    if (toggle) ['pointerenter', 'focus'].forEach(function (ev) {
-      toggle.addEventListener(ev, function () { schedule(80); }, { passive: true });
-    });
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(function () { schedule(400); });
-    } else {
-      schedule(1200);
+    if (toggle) {
+      toggle.addEventListener('pointerenter', function () { schedule(140); }, { passive: true });
+      toggle.addEventListener('focus', function () { schedule(140); }, { passive: true });
+      toggle.addEventListener('pointerleave', function () { window.clearTimeout(captureTimer); }, { passive: true });
     }
   }
 

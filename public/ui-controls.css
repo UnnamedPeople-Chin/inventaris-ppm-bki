@@ -78,15 +78,15 @@
   box-shadow: var(--ui-shadow-popover);
   overflow: hidden;
   opacity: 0;
-  transform: translateY(-4px) scale(0.97);
+  transform: translateY(-3px) scale(0.985);
   transform-origin: top center;
-  transition: opacity 180ms var(--ui-ease), transform 180ms var(--ui-ease);
+  transition: opacity 100ms var(--ui-ease), transform 100ms var(--ui-ease);
   pointer-events: none;
 }
 
 .cs-popover[data-placement="top"],
 .ui-popover[data-placement="top"] {
-  transform: translateY(4px) scale(0.97);
+  transform: translateY(3px) scale(0.985);
   transform-origin: bottom center;
 }
 
@@ -108,7 +108,7 @@
   z-index: 10040;
   background: rgba(11, 15, 23, 0.56);
   opacity: 0;
-  transition: opacity 180ms ease-out;
+  transition: opacity 110ms ease-out;
 }
 .ui-popover-backdrop.is-open {
   opacity: 1;
@@ -210,7 +210,7 @@
   flex-shrink: 0;
   font-size: 11px;
   color: var(--ui-text-muted);
-  transition: transform 160ms var(--ui-ease), color 140ms ease;
+  transition: transform 120ms var(--ui-ease), color 110ms ease;
 }
 
 .cs-trigger[aria-expanded="true"] .cs-chevron {
@@ -1399,49 +1399,25 @@ input[type="checkbox"].ui-check {
   flex-shrink: 0;
   border: 1.5px solid var(--ui-input-border);
   border-radius: 5px;
-  background: var(--ui-bg-input);
+  background-color: var(--ui-bg-input);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 12px 12px;
   cursor: pointer;
   vertical-align: middle;
   transition: background-color 130ms ease, border-color 130ms ease, box-shadow 130ms ease, transform 100ms ease;
 }
 
-input[type="checkbox"].ui-check::after {
-  content: "";
-  position: absolute;
-  opacity: 0;
-  transition: opacity 100ms ease;
-}
-
 input[type="checkbox"].ui-check:checked {
-  background: var(--ui-primary);
+  background-color: var(--ui-primary);
   border-color: var(--ui-primary);
-}
-
-input[type="checkbox"].ui-check:checked::after {
-  left: 5px;
-  top: 2px;
-  width: 5px;
-  height: 9px;
-  border: solid #ffffff;
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-  opacity: 1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 6.3L4.9 8.7L9.5 3.4' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 input[type="checkbox"].ui-check:indeterminate {
-  background: var(--ui-primary);
+  background-color: var(--ui-primary);
   border-color: var(--ui-primary);
-}
-
-input[type="checkbox"].ui-check:indeterminate::after {
-  left: 3px;
-  top: 7px;
-  width: 9px;
-  height: 2px;
-  background: #ffffff;
-  border: none;
-  transform: none;
-  opacity: 1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 6H9.5' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
 input[type="checkbox"].ui-check:focus-visible,
@@ -1466,37 +1442,25 @@ input[type="checkbox"].ui-switch {
   flex-shrink: 0;
   border: 1px solid var(--ui-border-strong);
   border-radius: 999px;
-  background: var(--ui-bg-subtle);
+  background-color: var(--ui-bg-subtle);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='7' cy='7' r='7' fill='%23ffffff'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 14px 14px;
+  background-position: 2px center;
   cursor: pointer;
   vertical-align: middle;
-  transition: background-color 160ms var(--ui-ease), border-color 160ms var(--ui-ease);
+  transition: background-color 160ms var(--ui-ease), border-color 160ms var(--ui-ease), background-position 160ms var(--ui-ease);
 }
 
-input[type="checkbox"].ui-switch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
-  transition: transform 160ms var(--ui-ease);
-}
-
-:root[data-theme="dark"] input[type="checkbox"].ui-switch::after {
-  background: #e2e8f0;
+:root[data-theme="dark"] input[type="checkbox"].ui-switch {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='7' cy='7' r='7' fill='%23e2e8f0'/%3E%3C/svg%3E");
 }
 
 input[type="checkbox"].ui-switch:checked {
-  background: var(--ui-primary);
+  background-color: var(--ui-primary);
   border-color: var(--ui-primary);
-}
-
-input[type="checkbox"].ui-switch:checked::after {
-  transform: translateX(16px);
-  background: #ffffff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='7' cy='7' r='7' fill='%23ffffff'/%3E%3C/svg%3E");
+  background-position: 18px center;
 }
 
 /* ==================== 9. CUSTOM TOOLTIP ==================== */
