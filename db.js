@@ -605,7 +605,7 @@ function seedIfEmpty(db) {
 function initDb(dbPath = DEFAULT_DB_PATH) {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS inventaris (
@@ -679,6 +679,32 @@ function initDb(dbPath = DEFAULT_DB_PATH) {
       avatar TEXT DEFAULT '',
       expires_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS masukan_pengguna (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kategori TEXT NOT NULL DEFAULT 'Saran',
+      pesan TEXT NOT NULL,
+      anonim INTEGER NOT NULL DEFAULT 0,
+      pengirim_id INTEGER DEFAULT 0,
+      pengirim_role TEXT DEFAULT '',
+      pengirim_nama TEXT DEFAULT '',
+      pengirim_username TEXT DEFAULT '',
+      bukti_foto TEXT DEFAULT '',
+      meta_teknis TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Baru',
+      catatan_admin TEXT DEFAULT '',
+      ditangani_oleh TEXT DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_logs_synced ON logs(synced, id);
+    CREATE INDEX IF NOT EXISTS idx_scan_logs_synced ON scan_logs(synced, id);
+    CREATE INDEX IF NOT EXISTS idx_scan_logs_kode ON scan_logs(kode_barang);
+    CREATE INDEX IF NOT EXISTS idx_inventaris_filter ON inventaris(kategori, lokasi, kondisi);
+    CREATE INDEX IF NOT EXISTS idx_masukan_status ON masukan_pengguna(status, id);
   `);
 
   // Safe migration for existing SQLite databases without logs.synced

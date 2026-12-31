@@ -32,6 +32,44 @@ const SCAN_LOG_HEADER = [
 
 const tokenCache = new Map();
 const activeSyncQueue = new WeakMap();
+const circuitState = new WeakMap();
+const DEFAULT_FETCH_TIMEOUT_MS = 15000;
+const CIRCUIT_FAIL_THRESHOLD = 3;
+const CIRCUIT_COOLDOWN_MS = 5 * 60 * 1000;
+
+function getCircuit(db) {
+  let st = circuitState.get(db);
+  if (!st) {
+    st = { consecutiveFailures: 0, openUntil: 0 };
+    circuitState.set(db, st);
+  }
+  return st;
+}
+
+async function fetchWithTimeout(fetchFn, url, init = {}, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS) {
+  const controller = new AbortController();
+  let timer = null;
+  try {
+    const fetchPromise = fetchFn(url, Object.assign({}, init, { signal: controller.signal }));
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        try { controller.abort(); } catch (_) {}
+        const err = new Error('Google Sheets terlalu lama merespons. Layanan inventaris tetap berjalan normal.');
+        err.code = 'SHEETS_TIMEOUT';
+        reject(err);
+      }, timeoutMs);
+      if (typeof timer.unref === 'function') timer.unref();
+    });
+    return await Promise.race([fetchPromise, timeoutPromise]);
+  } catch (err) {
+    if (err && (err.code === 'SHEETS_TIMEOUT' || err.name === 'AbortError')) {
+      throw new Error('Google Sheets terlalu lama merespons. Layanan inventaris tetap berjalan normal.');
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 function base64Url(input) {
   return Buffer.from(input)
@@ -148,7 +186,7 @@ function createServiceAccountJwt(sa) {
   return `${signInput}.${signature}`;
 }
 
-async function getAccessToken(sa, fetchFn = globalThis.fetch) {
+async function getAccessToken(sa, fetchFn = globalThis.fetch, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS) {
   const keyHash = crypto.createHash('sha256').update(String(sa.private_key)).digest('hex').slice(0, 12);
   const cacheKey = `${sa.client_email}:${keyHash}`;
   const cached = tokenCache.get(cacheKey);
@@ -158,11 +196,11 @@ async function getAccessToken(sa, fetchFn = globalThis.fetch) {
 
   const assertion = createServiceAccountJwt(sa);
   const body = `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${encodeURIComponent(assertion)}`;
-  const res = await fetchFn('https://oauth2.googleapis.com/token', {
+  const res = await fetchWithTimeout(fetchFn, 'https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body
-  });
+  }, timeoutMs);
   const text = await res.text();
   let data = {};
   try { data = JSON.parse(text); } catch (_) {}
@@ -187,11 +225,12 @@ async function sheetsFetch(token, url, opts = {}, fetchFn = globalThis.fetch) {
     body = JSON.stringify(body);
   }
 
-  const res = await fetchFn(url, {
+  const timeoutMs = Number.isFinite(opts.timeoutMs) ? Number(opts.timeoutMs) : DEFAULT_FETCH_TIMEOUT_MS;
+  const res = await fetchWithTimeout(fetchFn, url, {
     method: opts.method || 'GET',
     headers,
     body
-  });
+  }, timeoutMs);
   const text = await res.text();
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch (_) {}
@@ -274,6 +313,8 @@ async function testConnection(db, opts = {}) {
 async function runPushInternal(db, opts = {}) {
   const credPath = opts.credentialsPath || DEFAULT_CREDENTIALS_PATH;
   const fetchFn = opts.fetchFn || globalThis.fetch;
+  const timeoutMs = Number.isFinite(opts.timeoutMs) ? Number(opts.timeoutMs) : DEFAULT_FETCH_TIMEOUT_MS;
+  const cooldownMs = Number.isFinite(opts.circuitCooldownMs) ? Number(opts.circuitCooldownMs) : CIRCUIT_COOLDOWN_MS;
   const sa = loadServiceAccount(credPath);
   if (!sa) {
     return { success: false, skipped: true, message: 'File Service Account JSON belum diupload.' };
@@ -282,9 +323,20 @@ async function runPushInternal(db, opts = {}) {
   if (!spreadsheetId) {
     return { success: false, skipped: true, message: 'Spreadsheet ID belum diisi.' };
   }
+  const circuit = getCircuit(db);
+  const nowMs = Date.now();
+  if (!opts.manual && circuit.openUntil > nowMs) {
+    const sisaMenit = Math.max(1, Math.ceil((circuit.openUntil - nowMs) / 60000));
+    return {
+      success: false,
+      skipped: true,
+      circuitOpen: true,
+      message: `Sync otomatis dijeda sementara (${sisaMenit} menit) setelah gagal beruntun. Gunakan Sync Manual untuk mencoba ulang.`
+    };
+  }
 
   try {
-    const token = await getAccessToken(sa, fetchFn);
+    const token = await getAccessToken(sa, fetchFn, timeoutMs);
     const meta = await getSpreadsheetMeta(token, spreadsheetId, fetchFn);
     const existingTitles = meta.titles;
     const baseUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}`;
@@ -372,6 +424,8 @@ async function runPushInternal(db, opts = {}) {
       }
     }
 
+    circuit.consecutiveFailures = 0;
+    circuit.openUntil = 0;
     setSyncState(db, 'last_sync_at', nowStr());
     setSyncState(db, 'last_sync_error', '');
 
@@ -382,8 +436,12 @@ async function runPushInternal(db, opts = {}) {
       pushedScans: pendingScans.length
     };
   } catch (err) {
+    circuit.consecutiveFailures += 1;
+    if (circuit.consecutiveFailures >= CIRCUIT_FAIL_THRESHOLD) {
+      circuit.openUntil = Date.now() + cooldownMs;
+    }
     setSyncState(db, 'last_sync_error', err.message);
-    return { success: false, message: err.message };
+    return { success: false, circuitOpen: circuit.openUntil > Date.now(), message: err.message };
   }
 }
 
@@ -467,6 +525,8 @@ function pushToSheets(db, opts = {}) {
 async function runPullInventarisInternal(db, opts = {}) {
   const credPath = opts.credentialsPath || DEFAULT_CREDENTIALS_PATH;
   const fetchFn = opts.fetchFn || globalThis.fetch;
+  const timeoutMs = Number.isFinite(opts.timeoutMs) ? Number(opts.timeoutMs) : DEFAULT_FETCH_TIMEOUT_MS;
+  const cooldownMs = Number.isFinite(opts.circuitCooldownMs) ? Number(opts.circuitCooldownMs) : CIRCUIT_COOLDOWN_MS;
   const sa = loadServiceAccount(credPath);
   if (!sa) {
     return { success: false, skipped: true, reason: 'not_configured' };
@@ -478,14 +538,25 @@ async function runPullInventarisInternal(db, opts = {}) {
   if (getSyncState(db, 'inventaris_dirty', '0') === '1') {
     return { success: true, skipped: true, changed: false, reason: 'local_pending_push' };
   }
+  const circuit = getCircuit(db);
+  const nowMs = Date.now();
+  if (!opts.manual && circuit.openUntil > nowMs) {
+    const sisaMenit = Math.max(1, Math.ceil((circuit.openUntil - nowMs) / 60000));
+    return {
+      success: false,
+      skipped: true,
+      circuitOpen: true,
+      message: `Sync otomatis dijeda sementara (${sisaMenit} menit) setelah gagal beruntun.`
+    };
+  }
 
   try {
-    const token = await getAccessToken(sa, fetchFn);
+    const token = await getAccessToken(sa, fetchFn, timeoutMs);
     const baseUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}`;
     const data = await sheetsFetch(
       token,
       `${baseUrl}/values/${encodeURIComponent(a1Range('Inventaris', 'A:N'))}`,
-      {},
+      { timeoutMs },
       fetchFn
     );
     const { items: remoteItems, autoCodedCount } = parseInventarisSheetRows((data && data.values) || []);
@@ -569,6 +640,8 @@ async function runPullInventarisInternal(db, opts = {}) {
       throw txErr;
     }
 
+    circuit.consecutiveFailures = 0;
+    circuit.openUntil = 0;
     setSyncState(db, 'last_pull_at', checkTs);
     setSyncState(db, 'last_sync_at', checkTs);
     setSyncState(db, 'last_sync_error', '');
@@ -580,8 +653,12 @@ async function runPullInventarisInternal(db, opts = {}) {
 
     return { success: true, changed: true, count: resolved.length, autoCodedCount };
   } catch (err) {
+    circuit.consecutiveFailures += 1;
+    if (circuit.consecutiveFailures >= CIRCUIT_FAIL_THRESHOLD) {
+      circuit.openUntil = Date.now() + cooldownMs;
+    }
     setSyncState(db, 'last_sync_error', err.message);
-    return { success: false, message: err.message };
+    return { success: false, circuitOpen: circuit.openUntil > Date.now(), message: err.message };
   }
 }
 
@@ -718,6 +795,7 @@ function getSyncStatus(db, credPath = DEFAULT_CREDENTIALS_PATH) {
   const pendingLogs = Number(db.prepare('SELECT COUNT(*) AS cnt FROM logs WHERE synced = 0').get().cnt) || 0;
   const pendingScans = Number(db.prepare('SELECT COUNT(*) AS cnt FROM scan_logs WHERE synced = 0').get().cnt) || 0;
   const inventarisDirty = getSyncState(db, 'inventaris_dirty', '0') === '1';
+  const circuit = getCircuit(db);
   return {
     configured: Boolean(sa),
     clientEmail: sa ? String(sa.client_email) : '',
@@ -729,7 +807,8 @@ function getSyncStatus(db, credPath = DEFAULT_CREDENTIALS_PATH) {
     totalPending: pendingLogs + pendingScans + (inventarisDirty ? 1 : 0),
     lastSyncAt: getSyncState(db, 'last_sync_at', ''),
     lastPullAt: getSyncState(db, 'last_pull_at', ''),
-    lastSyncError: getSyncState(db, 'last_sync_error', '')
+    lastSyncError: getSyncState(db, 'last_sync_error', ''),
+    circuitOpen: circuit.openUntil > Date.now()
   };
 }
 
@@ -737,13 +816,37 @@ function createAutoSyncScheduler(db, opts = {}) {
   const credPath = opts.credentialsPath || DEFAULT_CREDENTIALS_PATH;
   const fetchFn = opts.fetchFn || globalThis.fetch;
   const debounceMs = opts.debounceMs !== undefined ? Number(opts.debounceMs) : 1200;
+  const retryDelays = Array.isArray(opts.retryDelaysMs) ? opts.retryDelaysMs : [30000, 120000, 600000];
   let timer = null;
+  let retryTimer = null;
+  let retryAttempt = 0;
+
+  const clearRetry = () => {
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  };
 
   const runNow = () => {
     const sa = loadServiceAccount(credPath);
     if (!sa) return Promise.resolve({ skipped: true });
     if (getSyncState(db, 'auto_sync', '1') !== '1') return Promise.resolve({ skipped: true });
-    return pushToSheets(db, { credentialsPath: credPath, fetchFn }).catch((err) => {
+    return pushToSheets(db, { credentialsPath: credPath, fetchFn }).then((res) => {
+      if (res && res.success) {
+        retryAttempt = 0;
+        clearRetry();
+      } else if (res && !res.skipped && !res.circuitOpen && retryAttempt < retryDelays.length) {
+        const delay = retryDelays[retryAttempt++];
+        clearRetry();
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          void runNow();
+        }, delay);
+        if (typeof retryTimer.unref === 'function') retryTimer.unref();
+      }
+      return res;
+    }).catch((err) => {
       setSyncState(db, 'last_sync_error', err.message);
     });
   };
@@ -752,6 +855,8 @@ function createAutoSyncScheduler(db, opts = {}) {
     trigger() {
       const sa = loadServiceAccount(credPath);
       if (!sa || getSyncState(db, 'auto_sync', '1') !== '1') return;
+      retryAttempt = 0;
+      clearRetry();
       if (debounceMs <= 0) {
         void runNow();
         return;
@@ -768,6 +873,7 @@ function createAutoSyncScheduler(db, opts = {}) {
         clearTimeout(timer);
         timer = null;
       }
+      clearRetry();
       return runNow();
     },
     cancel() {
@@ -775,6 +881,7 @@ function createAutoSyncScheduler(db, opts = {}) {
         clearTimeout(timer);
         timer = null;
       }
+      clearRetry();
     }
   };
 }

@@ -7,6 +7,74 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const QRCode = require('qrcode');
 const XLSX = require('xlsx');
+const sharp = require('sharp');
+
+// VM dipakai berdua dengan Web Absensi: batasi 1 thread dan nonaktifkan cache RAM
+sharp.concurrency(1);
+sharp.cache(false);
+const LEBAR_FOTO = ['160', '1280'];
+
+const ALLOWED_CONFIG_KEYS = new Set([
+  'instansi_baris1',
+  'instansi_baris2',
+  'nama_sekolah',
+  'alamat',
+  'kontak',
+  'logo_kiri',
+  'logo_kanan',
+  'kota_surat',
+  'jabatan_pimpinan',
+  'jabatan_petugas',
+  'nama_kepsek',
+  'nip_kepsek',
+  'nama_petugas',
+  'nip_petugas',
+  'ttd_pimpinan',
+  'ttd_petugas',
+  'qr_base_url'
+]);
+
+const MASUKAN_KATEGORI = new Set(['Bug', 'Saran', 'Kritik']);
+const MASUKAN_STATUS = new Set(['Baru', 'Diproses', 'Selesai']);
+const WA_MASUKAN_CONTACTS = [
+  { role: 'Pengurus Inventaris', nama: 'Alfaro', phone: '6285691127685', display: '+62 856-9112-7685' }
+];
+
+function isSecureRequest(req) {
+  if (req.secure) return true;
+  const proto = String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
+
+function kirimFotoKecil(uploadsDir, cacheDir) {
+  return async (req, res, next) => {
+    const m = /^\/((?:inv|masukan)_[\w-]+\.\w+)$/.exec(req.path);
+    const lebar = String(req.query.w || '');
+    if (!m || !LEBAR_FOTO.includes(lebar)) return next();
+    const tujuan = path.join(cacheDir, `${lebar}_${m[1]}.webp`);
+    try {
+      if (!fs.existsSync(tujuan)) {
+        const srcPath = path.join(uploadsDir, m[1]);
+        if (!fs.existsSync(srcPath)) return next();
+        const isi = await sharp(srcPath, { limitInputPixels: 70e6 })
+          .rotate()
+          .resize({ width: Number(lebar), withoutEnlargement: true })
+          .webp({ quality: 75 })
+          .toBuffer();
+        const sementara = `${tujuan}.${crypto.randomBytes(4).toString('hex')}`;
+        fs.mkdirSync(cacheDir, { recursive: true });
+        fs.writeFileSync(sementara, isi);
+        fs.renameSync(sementara, tujuan);
+      }
+      const cacheHdr = m[1].startsWith('inv_') ? 'public, max-age=86400' : 'private, max-age=86400';
+      res.set('Cache-Control', cacheHdr);
+      return res.type('webp').send(fs.readFileSync(tujuan));
+    } catch (_) {
+      res.removeHeader('Cache-Control');
+      return next();
+    }
+  };
+}
 
 const {
   DEFAULT_DB_PATH,
@@ -561,6 +629,14 @@ function createApp(options = {}) {
   app.set('trust proxy', 1);
 
   app.use((req, res, next) => {
+    const mulai = Date.now();
+    const alamat = req.path;
+    res.on('finish', () => {
+      const lama = Date.now() - mulai;
+      if (res.statusCode >= 500 || lama >= 1500) {
+        console.warn(`${req.method} ${alamat} ${res.statusCode} ${lama} ms`);
+      }
+    });
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -580,7 +656,16 @@ function createApp(options = {}) {
   };
 
   app.use(express.json({ limit: '15mb' }));
-  app.use('/uploads', express.static(uploadsDir));
+  // Foto barang (inv_*), logo, dan foto depan tetap publik untuk halaman scan QR & login;
+  // TTD digital (ttd_*), template (tpl_*), dan lampiran masukan (masukan_*) dikunci auth.
+  const thumbCacheDir = path.join(os.tmpdir(), 'inventaris-thumb', crypto.createHash('sha1').update(path.resolve(uploadsDir)).digest('hex').slice(0, 10));
+  app.use('/uploads', (req, res, next) => {
+    if (/^\/(logo|depan|inv)_[\w.-]+$/i.test(req.path)) return next();
+    return requireAuth(req, res, () => {
+      if (/^\/masukan_[\w.-]+$/i.test(req.path)) return requireAdmin(req, res, next);
+      return next();
+    });
+  }, kirimFotoKecil(uploadsDir, thumbCacheDir), express.static(uploadsDir));
   app.use('/vendor', express.static(path.join(__dirname, 'public', 'vendor')));
   app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
@@ -718,17 +803,32 @@ function createApp(options = {}) {
   // ponytail: single-instance in-memory rate limit bucket; upgrade to SQLite/Redis store if scaled across multiple workers.
   const LOGIN_WINDOW_MS = 15 * 60 * 1000;
   const LOGIN_MAX_FAILS = 10;
+  const LOGIN_IP_MAX_FAILS = 40;
   const loginFailures = new Map();
+  const loginIpFailures = new Map();
+  const pwChangeFailures = new Map();
+  const PW_CHANGE_MAX_FAILS = 5;
+  const PW_CHANGE_WINDOW_MS = 15 * 60 * 1000;
+  const masukanRateMap = new Map();
+
+  function getClientIp(req) {
+    return String(req.ip || req.socket?.remoteAddress || 'unknown');
+  }
 
   function getLoginBucketKey(req, username) {
-    const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
-    return `${ip}::${String(username || '').trim().toLowerCase()}`;
+    return `${getClientIp(req)}::${String(username || '').trim().toLowerCase()}`;
   }
 
   function pruneExpiredLoginBuckets(now) {
-    if (loginFailures.size < 200) return;
-    for (const [k, v] of loginFailures.entries()) {
-      if (now >= v.resetAt) loginFailures.delete(k);
+    if (loginFailures.size >= 200) {
+      for (const [k, v] of loginFailures.entries()) {
+        if (now >= v.resetAt) loginFailures.delete(k);
+      }
+    }
+    if (loginIpFailures.size >= 200) {
+      for (const [k, v] of loginIpFailures.entries()) {
+        if (now >= v.resetAt) loginIpFailures.delete(k);
+      }
     }
   }
 
@@ -741,10 +841,23 @@ function createApp(options = {}) {
 
     const nowMs = Date.now();
     pruneExpiredLoginBuckets(nowMs);
+    const ipKey = getClientIp(req);
     const bucketKey = getLoginBucketKey(req, username);
     const bucket = loginFailures.get(bucketKey);
+    const ipBucket = loginIpFailures.get(ipKey);
     if (bucket && nowMs < bucket.resetAt && bucket.count >= LOGIN_MAX_FAILS) {
-      return res.status(429).json({ success: false, message: 'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.' });
+      const detik = Math.max(1, Math.ceil((bucket.resetAt - nowMs) / 1000));
+      return res.status(429).set('Retry-After', String(detik)).json({
+        success: false,
+        message: 'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.'
+      });
+    }
+    if (ipBucket && nowMs < ipBucket.resetAt && ipBucket.count >= LOGIN_IP_MAX_FAILS) {
+      const detik = Math.max(1, Math.ceil((ipBucket.resetAt - nowMs) / 1000));
+      return res.status(429).set('Retry-After', String(detik)).json({
+        success: false,
+        message: 'Terlalu banyak percobaan login dari jaringan ini. Coba lagi beberapa menit lagi.'
+      });
     }
 
     const row = db.prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)').get(username);
@@ -753,6 +866,10 @@ function createApp(options = {}) {
         ? { count: 1, resetAt: nowMs + LOGIN_WINDOW_MS }
         : { count: bucket.count + 1, resetAt: bucket.resetAt };
       loginFailures.set(bucketKey, nextBucket);
+      const nextIpBucket = (!ipBucket || nowMs >= ipBucket.resetAt)
+        ? { count: 1, resetAt: nowMs + LOGIN_WINDOW_MS }
+        : { count: ipBucket.count + 1, resetAt: ipBucket.resetAt };
+      loginIpFailures.set(ipKey, nextIpBucket);
       return res.status(401).json({ success: false, message: 'Username atau password salah' });
     }
     loginFailures.delete(bucketKey);
@@ -774,7 +891,7 @@ function createApp(options = {}) {
 
     addLog(db, String(row.nama || row.username), 'Login', 'User berhasil login');
 
-    const secureAttr = req.secure ? '; Secure' : '';
+    const secureAttr = isSecureRequest(req) ? '; Secure' : '';
     res.setHeader('Set-Cookie', `ppm_session=${encodeURIComponent(sessionId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${secureAttr}`);
     return res.json({
       success: true,
@@ -795,6 +912,43 @@ function createApp(options = {}) {
     return res.json({ success: true, user });
   });
 
+  app.post('/api/auth/change-password', requireAuth, (req, res) => {
+    const oldPassword = String(req.body && req.body.oldPassword || '');
+    const newPassword = String(req.body && req.body.newPassword || '');
+    if (!oldPassword || !newPassword) {
+      return res.status(400).json({ success: false, message: 'Password lama dan password baru wajib diisi.' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password baru minimal 6 karakter.' });
+    }
+
+    const nowMs = Date.now();
+    const pwKey = `user:${req.user.id}`;
+    const curBucket = pwChangeFailures.get(pwKey);
+    if (curBucket && nowMs < curBucket.resetAt && curBucket.count >= PW_CHANGE_MAX_FAILS) {
+      const detik = Math.max(1, Math.ceil((curBucket.resetAt - nowMs) / 1000));
+      return res.status(429).set('Retry-After', String(detik)).json({
+        success: false,
+        message: `Terlalu banyak percobaan password lama salah. Coba lagi dalam ${Math.max(1, Math.ceil(detik / 60))} menit.`
+      });
+    }
+
+    const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+    if (!row || !verifyPassword(oldPassword, row.password_hash)) {
+      const next = (!curBucket || nowMs >= curBucket.resetAt)
+        ? { count: 1, resetAt: nowMs + PW_CHANGE_WINDOW_MS }
+        : { count: curBucket.count + 1, resetAt: curBucket.resetAt };
+      pwChangeFailures.set(pwKey, next);
+      return res.status(400).json({ success: false, message: 'Password lama salah.' });
+    }
+    pwChangeFailures.delete(pwKey);
+
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), req.user.id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND session_id <> ?').run(req.user.id, req.user.sessionId);
+    addLog(db, req.user.nama, 'Ganti Password', `Akun ${req.user.username} memperbarui password`);
+    return res.json({ success: true, message: 'Password berhasil diperbarui.' });
+  });
+
   app.post('/api/auth/logout', (req, res) => {
     const sid = extractSessionId(req);
     if (sid) {
@@ -804,7 +958,7 @@ function createApp(options = {}) {
         addLog(db, String(existing.nama), 'Logout', 'User logout dari sistem');
       }
     }
-    const secureAttr = req.secure ? '; Secure' : '';
+    const secureAttr = isSecureRequest(req) ? '; Secure' : '';
     res.setHeader('Set-Cookie', `ppm_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureAttr}`);
     return res.json({ success: true });
   });
@@ -830,9 +984,12 @@ function createApp(options = {}) {
       lanIp: lanIp || '',
       lanUrl: lanIp ? `http://${lanIp}:${port}` : `http://localhost:${port}`
     };
+    const masukanBaruCount = isAdmin(req.user.role)
+      ? (Number(db.prepare("SELECT COUNT(*) AS cnt FROM masukan_pengguna WHERE status = 'Baru'").get().cnt) || 0)
+      : 0;
     return res.json({
       success: true,
-      data: { stats, inventaris, logs, scanLogs, users, config, syncStatus, stickerTemplate, serverInfo }
+      data: { stats, inventaris, logs, scanLogs, users, config, syncStatus, stickerTemplate, serverInfo, masukanBaruCount }
     });
   });
 
@@ -1222,7 +1379,7 @@ function createApp(options = {}) {
     try {
       for (const [k, v] of Object.entries(body)) {
         const key = String(k || '').trim();
-        if (!key) continue;
+        if (!key || !ALLOWED_CONFIG_KEYS.has(key)) continue;
         upsert.run(key, v === null || v === undefined ? '' : String(v));
       }
       db.exec('COMMIT');
@@ -1447,9 +1604,9 @@ function createApp(options = {}) {
     </tbody>
   </table>
   <div class="ttd-container">
-    <div class="ttd-box">Mengetahui,<br>${jabatanPimpinan}<div class="ttd-sig-area">${ttdPimpinan ? `<img src="${ttdPimpinan}" alt="Tanda tangan pimpinan" class="ttd-img">` : ''}</div><b><u>${namaKepsek}</u></b>${nipKepsekLine}</div>
+    <div class="ttd-box">Mengetahui,<br>${jabatanPimpinan}<div class="ttd-sig-area">${ttdPimpinan ? `<img src="${escapeHtml(ttdPimpinan)}" alt="Tanda tangan pimpinan" class="ttd-img">` : ''}</div><b><u>${namaKepsek}</u></b>${nipKepsekLine}</div>
     <div style="display: table-cell; width: 36%;"></div>
-    <div class="ttd-box">${kotaSurat}, ${escapeHtml(dateStr)}<br>${jabatanPetugas}<div class="ttd-sig-area">${ttdPetugas ? `<img src="${ttdPetugas}" alt="Tanda tangan pengurus" class="ttd-img">` : ''}</div><b><u>${namaPetugas}</u></b>${nipPetugasLine}</div>
+    <div class="ttd-box">${kotaSurat}, ${escapeHtml(dateStr)}<br>${jabatanPetugas}<div class="ttd-sig-area">${ttdPetugas ? `<img src="${escapeHtml(ttdPetugas)}" alt="Tanda tangan pengurus" class="ttd-img">` : ''}</div><b><u>${namaPetugas}</u></b>${nipPetugasLine}</div>
   </div>
   ${autoPrintScript}
 </body>
@@ -1567,7 +1724,8 @@ function createApp(options = {}) {
       addLog(db, req.user.nama, 'Restore Database', `Restore berhasil (${counts.inventaris} aset, ${counts.users} user)`);
       return res.json({ success: true, message: 'Database berhasil di-restore!', counts });
     } catch (err) {
-      return res.status(400).json({ success: false, message: 'Restore gagal: ' + err.message });
+      console.error('Restore error:', err);
+      return res.status(400).json({ success: false, message: 'Restore gagal. Pastikan format file backup JSON atau Excel sesuai.' });
     }
   });
 
@@ -1658,7 +1816,8 @@ function createApp(options = {}) {
         data: getSyncStatus(db, credentialsPath)
       });
     } catch (err) {
-      return res.status(400).json({ success: false, message: err.message });
+      console.error('Sync credentials error:', err);
+      return res.status(400).json({ success: false, message: 'File Service Account JSON tidak valid atau format kuncinya salah.' });
     }
   });
 
@@ -1679,7 +1838,7 @@ function createApp(options = {}) {
 
   app.post('/api/sync/push', requireAuth, async (req, res) => {
     const forceFull = Boolean(req.body && req.body.forceFull);
-    const result = await pushToSheets(db, { credentialsPath, fetchFn, forceFull });
+    const result = await pushToSheets(db, { credentialsPath, fetchFn, forceFull, manual: true });
     const status = getSyncStatus(db, credentialsPath);
     if (!result.success) {
       return res.status(result.skipped ? 400 : 502).json({
@@ -1697,7 +1856,7 @@ function createApp(options = {}) {
   });
 
   app.post('/api/sync/pull', requireAuth, requireCanManageSync, async (req, res) => {
-    const result = await pullFromSheets(db, { credentialsPath, fetchFn });
+    const result = await pullFromSheets(db, { credentialsPath, fetchFn, manual: true });
     const status = getSyncStatus(db, credentialsPath);
     if (!result.success) {
       return res.status(502).json({
@@ -1726,7 +1885,7 @@ function createApp(options = {}) {
     }
     let pushed = null;
     if (before.totalPending > 0) {
-      pushed = await pushToSheets(db, { credentialsPath, fetchFn });
+      pushed = await pushToSheets(db, { credentialsPath, fetchFn, manual: true });
       if (!pushed.success) {
         return res.status(502).json({
           success: false,
@@ -1735,7 +1894,7 @@ function createApp(options = {}) {
         });
       }
     }
-    const pulled = await syncInventarisFromSheets(db, { credentialsPath, fetchFn });
+    const pulled = await syncInventarisFromSheets(db, { credentialsPath, fetchFn, manual: true });
     const status = getSyncStatus(db, credentialsPath);
     if (!pulled.success) {
       return res.status(502).json({
@@ -1746,7 +1905,7 @@ function createApp(options = {}) {
     }
     const parts = [];
     if (pushed) parts.push(`kirim ${pushed.pushedInventaris || 0} aset`);
-    if (pulled.updated) parts.push(`tarik ${pulled.count || 0} aset terbaru`);
+    if (pulled.changed) parts.push(`tarik ${pulled.count || 0} aset terbaru`);
     const summary = parts.length ? parts.join(' & ') : 'data web dan Google Sheets sudah sinkron';
     return res.json({
       success: true,
@@ -1755,6 +1914,181 @@ function createApp(options = {}) {
       pulled,
       syncStatus: status
     });
+  });
+
+  // ==================== MASUKAN & LAPOR BUG ====================
+
+  function mapMasukanRow(r) {
+    return {
+      id: Number(r.id),
+      kategori: String(r.kategori || 'Saran'),
+      pesan: String(r.pesan || ''),
+      anonim: Boolean(r.anonim),
+      pengirimNama: r.anonim ? 'Anonim' : String(r.pengirim_nama || ''),
+      pengirimUsername: r.anonim ? '' : String(r.pengirim_username || ''),
+      pengirimRole: String(r.pengirim_role || ''),
+      buktiFoto: String(r.bukti_foto || ''),
+      metaTeknis: String(r.meta_teknis || ''),
+      status: String(r.status || 'Baru'),
+      catatanAdmin: String(r.catatan_admin || ''),
+      ditanganiOleh: String(r.ditangani_oleh || ''),
+      createdAt: String(r.created_at || ''),
+      updatedAt: String(r.updated_at || '')
+    };
+  }
+
+  app.post('/api/masukan', requireAuth, (req, res) => {
+    const body = req.body || {};
+    const kategoriRaw = String(body.kategori || '').trim();
+    const kategori = MASUKAN_KATEGORI.has(kategoriRaw) ? kategoriRaw : 'Saran';
+    const pesan = String(body.pesan || '').trim();
+    const anonim = Boolean(body.anonim);
+    const metaTeknis = String(body.metaTeknis || '').trim().slice(0, 500);
+    const buktiBase64 = String(body.buktiBase64 || '').trim();
+    const buktiMime = String(body.buktiMime || '').trim().toLowerCase();
+
+    if (pesan.length < 5) {
+      return res.status(400).json({ success: false, message: 'Pesan minimal 5 karakter ya.' });
+    }
+    if (pesan.length > 2000) {
+      return res.status(400).json({ success: false, message: 'Pesan maksimal 2000 karakter.' });
+    }
+
+    const rateKey = `user:${req.user.id}`;
+    const nowMs = Date.now();
+    const hits = (masukanRateMap.get(rateKey) || []).filter((t) => nowMs - t < 15 * 60 * 1000);
+    if (hits.length >= 5) {
+      return res.status(429).json({ success: false, message: 'Terlalu banyak kiriman dalam 15 menit. Coba lagi sebentar ya.' });
+    }
+
+    let buktiFoto = '';
+    if (buktiBase64) {
+      let rawB64 = buktiBase64;
+      let mimeType = buktiMime;
+      const m = rawB64.match(/^data:([^;]+);base64,(.+)$/i);
+      if (m) {
+        mimeType = mimeType || m[1].toLowerCase();
+        rawB64 = m[2];
+      }
+      if (!ALLOWED_MIME_EXT[mimeType]) {
+        return res.status(400).json({ success: false, message: 'Format gambar tidak didukung. Gunakan JPG, PNG, WEBP, atau GIF.' });
+      }
+      const buf = Buffer.from(rawB64, 'base64');
+      if (!buf || buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
+        return res.status(400).json({ success: false, message: 'Ukuran foto lampiran tidak valid atau melebihi 5MB.' });
+      }
+      const detected = detectImageMagic(buf);
+      if (!detected) {
+        return res.status(400).json({ success: false, message: 'Isi file bukan gambar PNG, JPG, WEBP, atau GIF yang valid.' });
+      }
+      const outName = `masukan_${Date.now()}_${crypto.randomBytes(2).toString('hex')}${detected.ext}`;
+      fs.mkdirSync(uploadsDir, { recursive: true });
+      fs.writeFileSync(path.join(uploadsDir, outName), buf);
+      buktiFoto = `/uploads/${outName}`;
+    }
+
+    const now = nowStr();
+    const info = db.prepare(`
+      INSERT INTO masukan_pengguna
+        (kategori, pesan, anonim, pengirim_id, pengirim_role, pengirim_nama, pengirim_username, bukti_foto, meta_teknis, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Baru', ?, ?)
+    `).run(
+      kategori,
+      pesan,
+      anonim ? 1 : 0,
+      anonim ? 0 : Number(req.user.id || 0),
+      String(req.user.role || ''),
+      anonim ? 'Anonim' : String(req.user.nama || ''),
+      anonim ? '' : String(req.user.username || ''),
+      buktiFoto,
+      metaTeknis,
+      now,
+      now
+    );
+
+    hits.push(nowMs);
+    masukanRateMap.set(rateKey, hits);
+
+    return res.json({
+      success: true,
+      id: Number(info.lastInsertRowid),
+      message: 'Terima kasih! Masukan kamu sudah diterima pengurus.',
+      waContacts: WA_MASUKAN_CONTACTS
+    });
+  });
+
+  app.get('/api/masukan', requireAuth, requireAdmin, (req, res) => {
+    const kategori = String(req.query.kategori || '').trim();
+    const status = String(req.query.status || '').trim();
+    const where = [];
+    const params = [];
+    if (kategori && kategori !== 'all' && MASUKAN_KATEGORI.has(kategori)) {
+      where.push('kategori = ?');
+      params.push(kategori);
+    }
+    if (status && status !== 'all' && MASUKAN_STATUS.has(status)) {
+      where.push('status = ?');
+      params.push(status);
+    }
+    const sql = `SELECT * FROM masukan_pengguna ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT 200`;
+    const rows = db.prepare(sql).all(...params);
+    const countRows = db.prepare('SELECT status, COUNT(*) AS c FROM masukan_pengguna GROUP BY status').all();
+    const counts = { baru: 0, diproses: 0, selesai: 0, total: 0 };
+    for (const c of countRows) {
+      const n = Number(c.c) || 0;
+      counts.total += n;
+      if (c.status === 'Baru') counts.baru = n;
+      else if (c.status === 'Diproses') counts.diproses = n;
+      else if (c.status === 'Selesai') counts.selesai = n;
+    }
+    return res.json({ success: true, items: rows.map(mapMasukanRow), counts, waContacts: WA_MASUKAN_CONTACTS });
+  });
+
+  app.patch('/api/masukan/:id', requireAuth, requireAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    const existing = db.prepare('SELECT * FROM masukan_pengguna WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ success: false, message: 'Data masukan tidak ditemukan.' });
+    const nextStatus = String(req.body && req.body.status || '').trim();
+    if (!MASUKAN_STATUS.has(nextStatus)) {
+      return res.status(400).json({ success: false, message: 'Status tidak valid (Baru/Diproses/Selesai).' });
+    }
+    const catatanAdmin = req.body && req.body.catatanAdmin !== undefined
+      ? String(req.body.catatanAdmin || '').trim().slice(0, 500)
+      : String(existing.catatan_admin || '');
+    const now = nowStr();
+    db.prepare(`
+      UPDATE masukan_pengguna
+      SET status = ?, catatan_admin = ?, ditangani_oleh = ?, updated_at = ?
+      WHERE id = ?
+    `).run(nextStatus, catatanAdmin, String(req.user.nama || ''), now, id);
+    const updated = db.prepare('SELECT * FROM masukan_pengguna WHERE id = ?').get(id);
+    return res.json({ success: true, data: mapMasukanRow(updated), message: `Status masukan diubah jadi ${nextStatus}.` });
+  });
+
+  app.delete('/api/masukan/:id', requireAuth, requireAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    const existing = db.prepare('SELECT * FROM masukan_pengguna WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ success: false, message: 'Data masukan tidak ditemukan.' });
+    db.prepare('DELETE FROM masukan_pengguna WHERE id = ?').run(id);
+    if (existing.bukti_foto && String(existing.bukti_foto).startsWith('/uploads/masukan_')) {
+      const fp = path.join(uploadsDir, path.basename(existing.bukti_foto));
+      try { if (fs.existsSync(fp)) fs.unlinkSync(fp); } catch (_) {}
+    }
+    return res.json({ success: true, message: 'Masukan dihapus.' });
+  });
+
+  // Global error handler: pastikan JSON malformed, payload >15MB, dan error tak terduga tidak bocor stack trace
+  app.use((err, req, res, next) => {
+    if (!err) return next();
+    if (res.headersSent) return next(err);
+    if (err.type === 'entity.too.large' || err.status === 413) {
+      return res.status(413).json({ success: false, message: 'Ukuran data atau lampiran terlalu besar (maksimal 15MB).' });
+    }
+    if (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400)) {
+      return res.status(400).json({ success: false, message: 'Format data kiriman tidak valid.' });
+    }
+    console.error(`[Unhandled Error] ${req.method} ${req.path}:`, err);
+    return res.status(500).json({ success: false, message: 'Terjadi kesalahan pada server. Silakan coba lagi sebentar.' });
   });
 
   return app;
@@ -1824,11 +2158,11 @@ if (require.main === module) {
     clearTimeout(startupPullTimer);
     clearInterval(retryTimer);
     server.close(() => {
-      try { app.locals.db.close(); } catch (_) {}
+      try { app.closeDb(); } catch (_) {}
       process.exit(0);
     });
     const forceTimer = setTimeout(() => {
-      try { app.locals.db.close(); } catch (_) {}
+      try { app.closeDb(); } catch (_) {}
       process.exit(1);
     }, 5_000);
     if (typeof forceTimer.unref === 'function') forceTimer.unref();

@@ -11,6 +11,18 @@
             try { if (localStorage.getItem('color-scheme') === 'dark') theme = 'dark'; } catch (e) {}
             document.documentElement.dataset.theme = theme;
             document.querySelector('meta[name="color-scheme"]').content = theme;
+            try {
+                if (localStorage.getItem('inventaris-tampilan-kaca') === '1') {
+                    document.documentElement.dataset.tampilan = 'kaca';
+                }
+                if (localStorage.getItem('inventaris-teks-besar') === '1') {
+                    document.documentElement.dataset.teks = 'besar';
+                }
+                var anim = localStorage.getItem('inventaris-animasi');
+                if (anim === 'kurang' || (!anim && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+                    document.documentElement.dataset.animasi = 'kurang';
+                }
+            } catch (e) {}
         })();
     </script>
     <meta name="theme-color" content="#1e3a8a">
@@ -106,11 +118,18 @@
                 <button type="button" class="menu-item" onclick="showPage('laporan')" id="menuLaporan"><i class="fas fa-file-alt" aria-hidden="true"></i><span>Laporan</span></button>
                 <button type="button" class="menu-item" onclick="showPage('users')" id="menuUsers"><i class="fas fa-users" aria-hidden="true"></i><span>Pengguna</span></button>
                 <button type="button" class="menu-item" onclick="showPage('template')" id="menuTemplate" style="display:none;"><i class="fas fa-id-card" aria-hidden="true"></i><span>Template QR</span></button>
-                <button type="button" class="menu-item" onclick="showPage('config')" id="menuConfig" style="display:none;"><i class="fas fa-cogs" aria-hidden="true"></i><span>Konfigurasi</span></button>
+                <button type="button" class="menu-item" onclick="showPage('config')" id="menuConfig" style="display:none;"><i class="fas fa-cogs" aria-hidden="true"></i><span>Konfigurasi</span><span class="nav-badge hidden" id="menuConfigBadge">0</span></button>
+                <button type="button" class="menu-item" onclick="openMasukanModal(this)"><i class="fas fa-comment-dots" aria-hidden="true"></i><span>Masukan</span></button>
+                <button type="button" class="menu-item" onclick="openWhatsNewModal(this)"><i class="fas fa-bullhorn" aria-hidden="true"></i><span>Apa yang Baru</span></button>
                 <button type="button" class="menu-item" onclick="logoutUser()"><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span>Logout</span></button>
             </nav>
 
             <div class="sidebar-footer">
+                <div class="sidebar-prefs">
+                    <label class="setelan-switch"><span>Tampilan glass</span><input type="checkbox" class="ui-switch js-glass" role="switch" aria-label="Tampilan glass"></label>
+                    <label class="setelan-switch"><span>Teks besar</span><input type="checkbox" class="ui-switch js-teks" role="switch" aria-label="Teks besar"></label>
+                    <label class="setelan-switch"><span>Animasi</span><input type="checkbox" class="ui-switch js-animasi" role="switch" aria-label="Animasi"></label>
+                </div>
                 <div class="user-info">
                     <div class="user-avatar" id="userAvatar">U</div>
                     <div class="user-details">
@@ -148,6 +167,15 @@
                     </div>
                     <button type="button" class="topbar-tool-btn is-primary" id="btnInstallPwa" onclick="promptInstallPwa()" style="display:none;" aria-label="Install aplikasi ke layar utama" title="Install ASET PPM BKI ke layar utama">
                         <i class="fas fa-download" aria-hidden="true"></i> <span>Install App</span>
+                    </button>
+                    <button type="button" class="topbar-tool-btn" id="btnWhatsNew" onclick="openWhatsNewModal(this)" aria-label="Lihat pembaruan terbaru" title="Apa yang Baru (v15)">
+                        <i class="fas fa-bullhorn" aria-hidden="true"></i> <span>Update</span>
+                    </button>
+                    <button type="button" class="topbar-tool-btn" id="btnMasukanTop" onclick="openMasukanModal(this)" aria-label="Lapor bug dan beri masukan" title="Lapor bug &amp; masukan">
+                        <i class="fas fa-comment-dots" aria-hidden="true"></i> <span>Masukan</span>
+                    </button>
+                    <button type="button" class="topbar-tool-btn" id="btnChangePassword" onclick="openChangePasswordModal(this)" aria-label="Ganti password akun" title="Ganti password">
+                        <i class="fas fa-key" aria-hidden="true"></i> <span>Password</span>
                     </button>
                     <button type="button" class="topbar-tool-btn theme-toggle-btn" id="btnThemeToggle" onclick="toggleColorScheme(event)" title="Ganti tema terang / gelap">
                         <span class="theme-opt-dark">
@@ -217,9 +245,9 @@
 
                     <div class="charts-grid">
                         <div class="chart-section">
-                            <div style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                                <h3 style="font-size: 17px; font-weight: 700; color: var(--dark);">Distribusi Aset per Kategori &amp; Lokasi</h3>
-                                <div style="display: flex; gap: 8px;">
+                            <div class="chart-card-head">
+                                <h3>Distribusi Aset per Kategori &amp; Lokasi</h3>
+                                <div class="chart-filter-row">
                                     <select id="chartGroupMode" class="chart-select" onchange="updateChartFromFilter()">
                                         <option value="kategori">Per Kategori</option>
                                         <option value="lokasi">Top 8 Lokasi / Divisi</option>
@@ -229,16 +257,16 @@
                                     </select>
                                 </div>
                             </div>
-                            <div style="position: relative; height: 290px; width: 100%;">
+                            <div class="chart-canvas-wrap">
                                 <canvas id="categoryChart"></canvas>
                             </div>
                         </div>
 
                         <div class="chart-section">
-                            <div style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
-                                <h3 style="font-size: 17px; font-weight: 700; color: var(--dark);">Proporsi Kondisi Barang</h3>
+                            <div class="chart-card-head">
+                                <h3>Proporsi Kondisi Barang</h3>
                             </div>
-                            <div style="position: relative; height: 290px; width: 100%;">
+                            <div class="chart-canvas-wrap">
                                 <canvas id="inventoryChart"></canvas>
                             </div>
                         </div>
@@ -1124,6 +1152,34 @@
                             <p class="muted-note" style="margin-top: 10px;">
                                 Mendukung file backup <code>.json</code> atau file master <code>databse.xlsx</code> (sheet Inventaris, Users, Log, Config).
                             </p>
+
+                            <hr class="config-divider">
+                            <div id="configMasukanSection">
+                                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+                                    <h3 class="config-section-title" style="margin-bottom: 0;">
+                                        <i class="fas fa-inbox" style="margin-right: 8px; color: var(--accent-text);" aria-hidden="true"></i>Masukan &amp; Laporan Pengguna
+                                        <span class="badge badge-info" id="masukanCountSummary" style="margin-left: 6px;">0 Baru</span>
+                                    </h3>
+                                    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                                        <select id="masukanFilterKat" class="table-filter" aria-label="Filter kategori masukan" onchange="loadMasukanAdmin()">
+                                            <option value="all">Semua Kategori</option>
+                                            <option value="Bug">Bug</option>
+                                            <option value="Saran">Saran</option>
+                                            <option value="Kritik">Kritik</option>
+                                        </select>
+                                        <select id="masukanFilterStatus" class="table-filter" aria-label="Filter status masukan" onchange="loadMasukanAdmin()">
+                                            <option value="all">Semua Status</option>
+                                            <option value="Baru">Baru</option>
+                                            <option value="Diproses">Diproses</option>
+                                            <option value="Selesai">Selesai</option>
+                                        </select>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="loadMasukanAdmin()">
+                                            <i class="fas fa-sync-alt" aria-hidden="true"></i> Muat Ulang
+                                        </button>
+                                    </div>
+                                </div>
+                                <div id="masukanAdminList" class="masukan-list"></div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1131,6 +1187,7 @@
             </div>
         </main>
         <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navigasi utama">
+            <div class="mobile-nav-pill" id="mobileNavPill" aria-hidden="true"></div>
             <button type="button" class="mobile-nav-item active" data-page="dashboard" onclick="showPage('dashboard')">
                 <i class="fas fa-home" aria-hidden="true"></i><span>Dashboard</span>
             </button>
@@ -1324,12 +1381,7 @@
 
                     <div class="form-group">
                         <label class="form-label" for="userPassword"><i class="fas fa-key" aria-hidden="true"></i> Password</label>
-                        <div style="position: relative; display: flex; align-items: center;">
-                            <input type="password" class="form-control" id="userPassword" autocomplete="new-password" style="padding-right: 44px;" required placeholder="Isi untuk ubah password">
-                            <button type="button" id="toggleUserPasswordBtn" aria-label="Tampilkan password" onclick="toggleUserPasswordVisibility()" style="position: absolute; right: 8px; border: none; background: transparent; color: var(--gray); width: 32px; height: 32px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
-                                <i class="fas fa-eye" aria-hidden="true"></i>
-                            </button>
-                        </div>
+                        <input type="password" class="form-control" id="userPassword" autocomplete="new-password" required placeholder="Isi untuk ubah password">
                     </div>
 
                     <div class="form-group">
@@ -1366,6 +1418,103 @@
             </div>
             <div class="modal-body">
                 <div class="qr-display" id="qrDisplay"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="changePasswordModal" role="dialog" aria-modal="true" aria-labelledby="changePasswordModalTitle">
+        <div class="modal-content" style="max-width: 440px;">
+            <div class="modal-header">
+                <h3 class="modal-title" id="changePasswordModalTitle"><i class="fas fa-key" aria-hidden="true"></i> Ganti Password</h3>
+                <button type="button" class="modal-close" aria-label="Tutup dialog" onclick="closeChangePasswordModal()"><i class="fas fa-times" aria-hidden="true"></i></button>
+            </div>
+            <div class="modal-body">
+                <form id="changePasswordForm">
+                    <div class="form-group">
+                        <label class="form-label" for="cpOldPassword">Password Lama</label>
+                        <input type="password" class="form-control" id="cpOldPassword" autocomplete="current-password" required placeholder="Masukkan password lama">
+                    </div>
+                    <div class="form-group" style="margin-top: 14px;">
+                        <label class="form-label" for="cpNewPassword">Password Baru (min. 6 karakter)</label>
+                        <input type="password" class="form-control" id="cpNewPassword" autocomplete="new-password" minlength="6" required placeholder="Minimal 6 karakter">
+                    </div>
+                    <div class="form-group" style="margin-top: 14px;">
+                        <label class="form-label" for="cpConfirmPassword">Ulangi Password Baru</label>
+                        <input type="password" class="form-control" id="cpConfirmPassword" autocomplete="new-password" minlength="6" required placeholder="Ketik ulang password baru">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeChangePasswordModal()">Batal</button>
+                <button type="button" class="btn btn-primary" id="btnSaveChangePassword" onclick="submitChangePassword()">Simpan Password</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="masukanModal" role="dialog" aria-modal="true" aria-labelledby="masukanModalTitle">
+        <div class="modal-content" style="max-width: 520px;">
+            <div class="modal-header">
+                <h3 class="modal-title" id="masukanModalTitle"><i class="fas fa-comment-dots" aria-hidden="true"></i> Lapor Bug &amp; Beri Masukan</h3>
+                <button type="button" class="modal-close" aria-label="Tutup dialog" onclick="closeMasukanModal()"><i class="fas fa-times" aria-hidden="true"></i></button>
+            </div>
+            <div class="modal-body">
+                <form id="masukanForm">
+                    <input type="hidden" id="masukanKategori" value="Bug">
+                    <div class="masukan-cat-tabs" id="masukanCatTabs" role="tablist" aria-label="Kategori masukan">
+                        <button type="button" role="tab" aria-selected="true" class="masukan-cat-btn active" data-masukan-kat="Bug" onclick="selectMasukanKategori('Bug')"><i class="fas fa-bug" aria-hidden="true"></i> Bug</button>
+                        <button type="button" role="tab" aria-selected="false" class="masukan-cat-btn" data-masukan-kat="Saran" onclick="selectMasukanKategori('Saran')"><i class="fas fa-lightbulb" aria-hidden="true"></i> Saran</button>
+                        <button type="button" role="tab" aria-selected="false" class="masukan-cat-btn" data-masukan-kat="Kritik" onclick="selectMasukanKategori('Kritik')"><i class="fas fa-comment-alt" aria-hidden="true"></i> Kritik</button>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="masukanPesan">Ceritakan kendala atau masukan kamu</label>
+                        <textarea class="form-control" id="masukanPesan" rows="4" minlength="5" maxlength="2000" required placeholder="Misal: saat scan QR di HP atau saat cetak stiker..."></textarea>
+                    </div>
+                    <div class="form-group" style="margin-top: 12px;">
+                        <label class="form-label" for="masukanFoto">Lampiran Screenshot (opsional)</label>
+                        <input type="file" class="form-control" id="masukanFoto" accept="image/*">
+                    </div>
+                    <label class="setelan-switch setelan-switch-surface" style="margin-top: 12px;">
+                        <span>Kirim sebagai Anonim</span>
+                        <input type="checkbox" class="ui-switch" id="masukanAnonim" role="switch" aria-label="Kirim sebagai anonim">
+                    </label>
+                    <p class="muted-note" id="masukanTechHint" style="margin-top: 8px;">Info halaman aktif, versi (v15), dan ukuran layar ikut tercatat otomatis agar kendala cepat dicek.</p>
+                    <div class="masukan-wa-box">
+                        <div class="masukan-wa-title">Butuh respon cepat? Chat langsung via WhatsApp:</div>
+                        <div class="masukan-wa-actions is-single">
+                            <a id="masukanWaAlfaro" class="btn btn-sm btn-wa-direct" href="https://wa.me/6285691127685" target="_blank" rel="noopener noreferrer">
+                                <i class="fab fa-whatsapp" aria-hidden="true"></i> WA Alfaro (Pengurus Inventaris)
+                            </a>
+                        </div>
+                        <p class="masukan-wa-note">Teks pesan di atas otomatis terisi saat membuka WhatsApp.</p>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeMasukanModal()">Tutup</button>
+                <button type="button" class="btn btn-primary" id="btnSubmitMasukan" onclick="submitMasukanForm()">Kirim Masukan</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="whatsNewModal" role="dialog" aria-modal="true" aria-labelledby="wnModalTitle">
+        <div class="modal-content whatsnew-content" style="max-width: 540px;">
+            <div class="modal-header">
+                <h3 class="modal-title" id="wnModalTitle"><i class="fas fa-bullhorn" aria-hidden="true"></i> Apa yang Baru di v15</h3>
+                <button type="button" class="modal-close" aria-label="Tutup dialog" onclick="closeWhatsNewModal()"><i class="fas fa-times" aria-hidden="true"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="wn-badge-row">
+                    <span class="wn-pill" id="wnPillLabel">Pembaruan v15</span>
+                    <span class="wn-step-txt" id="wnStepTxt">1 / 4</span>
+                </div>
+                <div class="wn-media-stage" id="wnMediaStage"></div>
+                <h4 class="wn-title" id="wnSlideTitle"></h4>
+                <p class="wn-desc" id="wnSlideDesc"></p>
+            </div>
+            <div class="modal-footer wn-foot">
+                <div class="wn-dots" id="wnDots"></div>
+                <button type="button" class="btn btn-secondary btn-sm" id="wnBtnPrev" onclick="stepWhatsNew(-1)">Sebelumnya</button>
+                <button type="button" class="btn btn-primary btn-sm" id="wnBtnNext" onclick="stepWhatsNew(1)">Lanjut</button>
             </div>
         </div>
     </div>

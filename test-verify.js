@@ -821,7 +821,8 @@ async function runTests() {
     const tplUpJson = await tplUpRes.json();
     assert.ok(tplUpJson.url.startsWith('/uploads/tpl_'), 'Template upload should use tpl_ prefix');
     uploadedFilesToClean.push(path.join(__dirname, 'uploads', path.basename(tplUpJson.url)));
-    assert.equal((await api(tplUpJson.url)).status, 200);
+    assert.equal((await api(tplUpJson.url)).status, 401, 'Template upload harus terkunci auth');
+    assert.equal((await api(tplUpJson.url, { sessionId: adminSid })).status, 200, 'Template upload harus bisa dibuka saat login');
 
     // Save custom sticker template preset (including typography, weights, halo, maxWidth & rounded QR)
     const customPreset = {
@@ -1012,6 +1013,153 @@ async function runTests() {
     assert.ok(printUpdHtml.includes('Koordinator PPM BKI') && printUpdHtml.includes('Koor Sarpras'));
     assert.ok(printUpdHtml.includes('alt="Tanda tangan pengurus"'));
     console.log('   OK: Editable Jabatan, Digital TTD & Report Print passed.');
+
+    // 12. Verify READY List Hardening, Uploads Privacy, Sharp WebP, Change Password & Masukan
+    console.log('12. Verifying READY List, Uploads Privacy, WebP, Change Password & Masukan...');
+    // Healthz
+    const hzRes = await fetch(`${baseUrl}/healthz`);
+    assert.equal(hzRes.status, 200);
+    const hzJson = await hzRes.json();
+    assert.equal(hzJson.ok, true);
+    assert.ok(hzJson.inventaris > 0 && hzJson.users > 0);
+
+    // Uploads privacy: TTD & template require login, while logo & inv_* remain public
+    const unauthTtd = await fetch(`${baseUrl}${sigUpJson.url}`);
+    assert.equal(unauthTtd.status, 401, 'TTD digital harus terkunci auth');
+    const authTtd = await fetch(`${baseUrl}${sigUpJson.url}`, { headers: { 'x-session-id': adminSid } });
+    assert.equal(authTtd.status, 200, 'TTD digital harus bisa dibuka saat login');
+
+    // Sharp WebP thumbnail resize on inv_*
+    const invUpRes = await api('/api/upload', {
+      method: 'POST',
+      sessionId: adminSid,
+      body: { base64: onePxPng, type: 'image/png', filename: 'thumb_test.png', category: 'inventory' }
+    });
+    const invUpJson = await invUpRes.json();
+    assert.ok(invUpJson.url.startsWith('/uploads/inv_'));
+    uploadedFilesToClean.push(path.join(__dirname, 'uploads', path.basename(invUpJson.url)));
+    const webpRes = await fetch(`${baseUrl}${invUpJson.url}?w=160`);
+    assert.equal(webpRes.status, 200);
+    assert.ok(String(webpRes.headers.get('content-type') || '').includes('webp'), 'Foto inv_*?w=160 harus disajikan sebagai WebP');
+
+    // Global Express error handler: malformed JSON -> 400 plain Bahasa Indonesia (tanpa SyntaxError)
+    const badJsonRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"username":'
+    });
+    assert.equal(badJsonRes.status, 400);
+    const badJson = await badJsonRes.json();
+    assert.equal(badJson.success, false);
+    assert.ok(!String(badJson.message || '').includes('SyntaxError'), 'Error malformed JSON tidak boleh bocor SyntaxError');
+
+    // Change password + rate limit 5 wrong tries -> 429 + Retry-After
+    const tmpU = await api('/api/users', {
+      method: 'POST',
+      sessionId: adminSid,
+      body: { username: 'pwtest_ready', password: 'Password123', nama: 'PW Tester', role: 'Petugas' }
+    });
+    assert.equal(tmpU.status, 200);
+    const tmpLogin = await (await api('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'pwtest_ready', password: 'Password123' }
+    })).json();
+    const tmpSid = tmpLogin.user.sessionId;
+    for (let i = 0; i < 5; i++) {
+      const wRes = await api('/api/auth/change-password', {
+        method: 'POST',
+        sessionId: tmpSid,
+        body: { oldPassword: 'salah', newPassword: 'PasswordBaru99' }
+      });
+      assert.equal(wRes.status, 400);
+    }
+    const rlPwRes = await api('/api/auth/change-password', {
+      method: 'POST',
+      sessionId: tmpSid,
+      body: { oldPassword: 'salah', newPassword: 'PasswordBaru99' }
+    });
+    assert.equal(rlPwRes.status, 429);
+    assert.ok(Number(rlPwRes.headers.get('retry-after')) > 0, '429 change-password harus kirim Retry-After');
+
+    // Masukan CRUD + lampiran admin-only + WA Alfaro
+    const mPost = await api('/api/masukan', {
+      method: 'POST',
+      sessionId: tmpSid,
+      body: { kategori: 'Bug', pesan: 'Tes laporan bug inventaris ready list', anonim: true, buktiBase64: onePxPng, buktiMime: 'image/png', metaTeknis: 'page=inventaris' }
+    });
+    assert.equal(mPost.status, 200);
+    const mPostJson = await mPost.json();
+    assert.equal(mPostJson.success, true);
+    assert.equal(mPostJson.waContacts.length, 1);
+    assert.equal(mPostJson.waContacts[0].phone, '6285691127685');
+
+    const mListNonAdmin = await api('/api/masukan', { sessionId: tmpSid });
+    assert.equal(mListNonAdmin.status, 403);
+    const mList = await (await api('/api/masukan', { sessionId: adminSid })).json();
+    assert.equal(mList.counts.baru, 1);
+    const mItem = mList.items[0];
+    assert.equal(mItem.pengirimNama, 'Anonim');
+    assert.ok(mItem.buktiFoto.startsWith('/uploads/masukan_'));
+
+    const mPhotoNonAdmin = await fetch(`${baseUrl}${mItem.buktiFoto}`, { headers: { 'x-session-id': tmpSid } });
+    assert.equal(mPhotoNonAdmin.status, 403, 'Foto masukan_* hanya boleh diakses Admin');
+    const mPhotoAdmin = await fetch(`${baseUrl}${mItem.buktiFoto}?w=160`, { headers: { 'x-session-id': adminSid } });
+    assert.equal(mPhotoAdmin.status, 200);
+    assert.ok(String(mPhotoAdmin.headers.get('content-type') || '').includes('webp'));
+
+    const mPatch = await api(`/api/masukan/${mItem.id}`, {
+      method: 'PATCH',
+      sessionId: adminSid,
+      body: { status: 'Selesai', catatanAdmin: 'Sudah diperbaiki' }
+    });
+    assert.equal(mPatch.status, 200);
+    const mDel = await api(`/api/masukan/${mItem.id}`, { method: 'DELETE', sessionId: adminSid });
+    assert.equal(mDel.status, 200);
+
+    // Sheets sync timeout + circuit breaker (3x fail -> cooldown -> bypass manual: true)
+    const os = require('node:os');
+    const { pushToSheets } = require('./sheets-sync');
+    const { initDb: initTmpDb } = require('./db');
+    const cbDbPath = path.join(os.tmpdir(), `inv_cb_${Date.now()}.db`);
+    const cbCredPath = path.join(os.tmpdir(), `inv_cb_${Date.now()}.json`);
+    const { privateKey: cbPrivateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+    fs.writeFileSync(cbCredPath, JSON.stringify({
+      type: 'service_account',
+      client_email: 'cb@test.iam.gserviceaccount.com',
+      private_key: cbPrivateKey.export({ type: 'pkcs8', format: 'pem' })
+    }));
+    const cbDb = initTmpDb(cbDbPath);
+    try {
+      const hangFetch = () => new Promise(() => {});
+      const tRes = await pushToSheets(cbDb, { credentialsPath: cbCredPath, fetchFn: hangFetch, timeoutMs: 80, circuitCooldownMs: 60000 });
+      assert.equal(tRes.success, false);
+      assert.ok(String(tRes.message || '').includes('terlalu lama'));
+      const failFetch = async () => ({ ok: false, status: 503, text: async () => 'unavailable' });
+      await pushToSheets(cbDb, { credentialsPath: cbCredPath, fetchFn: failFetch, circuitCooldownMs: 60000 });
+      await pushToSheets(cbDb, { credentialsPath: cbCredPath, fetchFn: failFetch, circuitCooldownMs: 60000 });
+      let calledDuringCooldown = 0;
+      const openRes = await pushToSheets(cbDb, {
+        credentialsPath: cbCredPath,
+        fetchFn: async () => { calledDuringCooldown++; return { ok: true, text: async () => '{}' }; },
+        circuitCooldownMs: 60000
+      });
+      assert.equal(openRes.circuitOpen, true);
+      assert.equal(calledDuringCooldown, 0, 'Auto sync harus di-skip saat circuit breaker terbuka');
+      let manualCalled = 0;
+      await pushToSheets(cbDb, {
+        credentialsPath: cbCredPath,
+        fetchFn: async () => { manualCalled++; return { ok: false, status: 500, text: async () => 'err' }; },
+        manual: true,
+        circuitCooldownMs: 60000
+      });
+      assert.equal(manualCalled, 1, 'Manual sync harus bypass circuit breaker');
+    } finally {
+      try { cbDb.close(); } catch (_) {}
+      for (const f of [cbDbPath, `${cbDbPath}-wal`, `${cbDbPath}-shm`, cbCredPath]) {
+        try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch (_) {}
+      }
+    }
+    console.log('   OK: READY List, Uploads Privacy, WebP, Change Password, Masukan & Sync Circuit Breaker passed.');
 
     // Keep unused warning quiet
     assert.ok(db);

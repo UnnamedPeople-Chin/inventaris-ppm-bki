@@ -70,6 +70,21 @@
     return (el && el.closest && el.closest('dialog, .swal2-container')) || document.body;
   }
 
+  function tutupPopover(el, removeAfter = true) {
+    if (!el) return;
+    el.classList.remove('is-open');
+    const finish = () => {
+      if (el.classList.contains('is-open')) return;
+      el.hidden = true;
+      if (removeAfter && el.parentNode) el.remove();
+    };
+    if (document.documentElement.dataset.animasi === 'kurang') {
+      finish();
+    } else {
+      setTimeout(finish, 145);
+    }
+  }
+
   function positionFixedPopover(popover, trigger, opts) {
     const rect = trigger.getBoundingClientRect();
     const vw = window.innerWidth;
@@ -91,6 +106,9 @@
     if (!opts || !opts.fixedWidth) {
       popover.style.width = `${Math.round(desiredW)}px`;
     }
+    const trigCenterX = rect.left + rect.width / 2;
+    const originX = Math.max(12, Math.min(desiredW - 12, Math.round(trigCenterX - left)));
+    popover.style.transformOrigin = `${originX}px ${placeTop ? '100%' : '0%'}`;
     popover.style.left = `${Math.round(left)}px`;
     if (placeTop) {
       popover.style.top = 'auto';
@@ -216,9 +234,171 @@
     el.addEventListener('input', clearMsg);
   }
 
+  function getFieldLabelText(el) {
+    let lbl = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+    if (!lbl && el.closest) {
+      const grp = el.closest('.form-group, .field-group');
+      if (grp) lbl = grp.querySelector('label');
+    }
+    if (!lbl) return '';
+    return String(lbl.textContent || '')
+      .replace(/\([^)]*\)/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function buildValidationMsg(el) {
+    const label = getFieldLabelText(el);
+    const v = el.validity;
+    if (v.valueMissing) {
+      return label ? `${label} wajib diisi.` : 'Bidang ini wajib diisi.';
+    }
+    if (v.tooShort) {
+      return `${label || 'Isian'} minimal ${el.minLength} karakter.`;
+    }
+    if (v.tooLong) {
+      return `${label || 'Isian'} maksimal ${el.maxLength} karakter.`;
+    }
+    if (v.typeMismatch || v.patternMismatch) {
+      return `Format ${label ? label.toLowerCase() : 'isian'} belum sesuai.`;
+    }
+    if (v.rangeUnderflow) {
+      return `${label || 'Nilai'} minimal ${el.min}.`;
+    }
+    if (v.rangeOverflow) {
+      return `${label || 'Nilai'} maksimal ${el.max}.`;
+    }
+    return el.validationMessage || 'Periksa kembali isian ini.';
+  }
+
+  function getInvalidAnchor(el) {
+    return (el.closest && el.closest('.ui-file-wrap, .ui-date-wrap, .ui-time-wrap, .cs-wrap, .ui-num-wrap, .input-wrapper, .ui-pw-wrap')) || el;
+  }
+
+  function clearFieldValidation(el) {
+    if (!el) return;
+    el.classList.remove('ui-control-invalid', 'is-shaking');
+    const anchor = getInvalidAnchor(el);
+    const host = anchor.parentElement;
+    if (host && el.id) {
+      const msgEl = host.querySelector(`.ui-invalid-msg[data-for="${CSS.escape(el.id)}"]`);
+      if (msgEl) msgEl.remove();
+    }
+  }
+
+  function clearValidation(scope) {
+    const root = scope && scope.querySelectorAll ? scope : document;
+    root.querySelectorAll('.ui-control-invalid').forEach((el) => el.classList.remove('ui-control-invalid', 'is-shaking'));
+    root.querySelectorAll('.ui-invalid-msg').forEach((el) => el.remove());
+  }
+
+  function showFieldValidation(el, msg) {
+    if (!el.id) el.id = nextId('ui_ctrl');
+    const anchor = getInvalidAnchor(el);
+    const host = anchor.parentElement;
+    if (!host) return;
+    el.classList.add('ui-control-invalid');
+    el.classList.remove('is-shaking');
+    if (document.documentElement.dataset.animasi !== 'kurang') {
+      void el.offsetWidth;
+      el.classList.add('is-shaking');
+      setTimeout(() => el.classList.remove('is-shaking'), 260);
+    }
+    let msgEl = host.querySelector(`.ui-invalid-msg[data-for="${CSS.escape(el.id)}"]`);
+    if (!msgEl) {
+      msgEl = document.createElement('div');
+      msgEl.className = 'ui-invalid-msg';
+      msgEl.setAttribute('role', 'alert');
+      msgEl.dataset.for = el.id;
+      anchor.insertAdjacentElement('afterend', msgEl);
+    }
+    msgEl.innerHTML = `<i class="fas fa-exclamation-circle" aria-hidden="true"></i><span></span>`;
+    msgEl.lastElementChild.textContent = msg;
+  }
+
+  let invalidFocusedThisTurn = false;
+  function bindGlobalValidation() {
+    document.addEventListener('invalid', (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLElement) || el.__uiInvalidBound) return;
+      if (el.hasAttribute('data-native-control')) return;
+      e.preventDefault();
+      showFieldValidation(el, buildValidationMsg(el));
+      if (!invalidFocusedThisTurn) {
+        invalidFocusedThisTurn = true;
+        try { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+        if (typeof el.focus === 'function') el.focus({ preventScroll: true });
+        queueMicrotask(() => { invalidFocusedThisTurn = false; });
+      }
+    }, true);
+
+    const onClear = (e) => {
+      const el = e.target;
+      if (el instanceof HTMLElement && (el.classList.contains('ui-control-invalid') || (el.id && document.querySelector(`.ui-invalid-msg[data-for="${CSS.escape(el.id)}"]`)))) {
+        clearFieldValidation(el);
+      }
+    };
+    document.addEventListener('input', onClear, true);
+    document.addEventListener('change', onClear, true);
+    document.addEventListener('reset', (e) => {
+      if (e.target instanceof HTMLElement) clearValidation(e.target);
+    }, true);
+  }
+
+  function enhancePasswordInput(inp) {
+    if (!(inp instanceof HTMLInputElement)) return;
+    if (inp.dataset.uiPwReady || inp.hasAttribute('data-native-control')) return;
+    inp.dataset.uiPwReady = '1';
+
+    let wrap = inp.parentElement;
+    if (wrap && wrap.classList.contains('input-wrapper')) {
+      wrap.classList.add('ui-pw-wrap');
+    } else {
+      wrap = document.createElement('div');
+      wrap.className = 'ui-pw-wrap';
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+    }
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ui-pw-toggle';
+    btn.setAttribute('aria-label', 'Tampilkan password');
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('title', 'Tampilkan password');
+    btn.innerHTML = '<span class="ui-pw-eye" aria-hidden="true"><i class="fas fa-eye"></i></span><span class="ui-pw-eye-off" aria-hidden="true"><i class="fas fa-eye-slash"></i></span>';
+    wrap.appendChild(btn);
+
+    const setShown = (shown) => {
+      inp.type = shown ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', String(shown));
+      const lbl = shown ? 'Sembunyikan password' : 'Tampilkan password';
+      btn.setAttribute('aria-label', lbl);
+      btn.setAttribute('title', lbl);
+    };
+
+    btn.addEventListener('click', () => {
+      const next = inp.type === 'password';
+      const posStart = inp.selectionStart;
+      const posEnd = inp.selectionEnd;
+      setShown(next);
+      inp.focus({ preventScroll: true });
+      try {
+        if (posStart !== null && posEnd !== null) inp.setSelectionRange(posStart, posEnd);
+      } catch (_) {}
+    });
+
+    const form = inp.closest('form');
+    if (form) {
+      form.addEventListener('submit', () => setShown(false));
+      form.addEventListener('reset', () => setShown(false));
+    }
+  }
+
   function bindGlobalEvents() {
     if (globalsReady) return;
     globalsReady = true;
+    bindGlobalValidation();
 
     document.addEventListener('pointerdown', (e) => {
       if (!activePopoverEl) return;
@@ -466,9 +646,7 @@
     inst.trigger.setAttribute('aria-expanded', 'true');
     registerActive(inst.popover, inst.wrap, (returnFocus) => {
       inst.trigger.setAttribute('aria-expanded', 'false');
-      inst.popover.classList.remove('is-open');
-      inst.popover.hidden = true;
-      if (inst.popover.parentNode) inst.popover.remove();
+      tutupPopover(inst.popover, true);
       clearActiveIf(inst.popover);
       if (returnFocus && inst.trigger.isConnected && !inst.trigger.disabled) {
         inst.trigger.focus({ preventScroll: true });
@@ -486,7 +664,8 @@
 
   function enhanceSelect(sel) {
     if (!(sel instanceof HTMLSelectElement)) return;
-    if (sel.hasAttribute('data-native-control') || sel.multiple) return;
+    // SweetAlert selalu menyiapkan <select> tersembunyi; kalau ikut diubah, muncul dropdown kosong di kotak konfirmasi.
+    if (sel.hasAttribute('data-native-control') || sel.multiple || sel.classList.contains('swal2-select')) return;
     if (selectInstances.has(sel)) return;
 
     const wrap = document.createElement('div');
@@ -932,12 +1111,8 @@
 
     registerActive(inst.popover, inst.wrap, (returnFocus) => {
       inst.trigger.setAttribute('aria-expanded', 'false');
-      inst.popover.classList.remove('is-open');
-      inst.popover.hidden = true;
-      inst.backdrop.classList.remove('is-open');
-      inst.backdrop.hidden = true;
-      if (inst.popover.parentNode) inst.popover.remove();
-      if (inst.backdrop.parentNode) inst.backdrop.remove();
+      tutupPopover(inst.popover, true);
+      tutupPopover(inst.backdrop, true);
       clearActiveIf(inst.popover);
       if (returnFocus && inst.trigger.isConnected && !inst.trigger.disabled) {
         inst.trigger.focus({ preventScroll: true });
@@ -1189,9 +1364,7 @@
 
     registerActive(inst.popover, inst.wrap, (returnFocus) => {
       inst.trigger.setAttribute('aria-expanded', 'false');
-      inst.popover.classList.remove('is-open');
-      inst.popover.hidden = true;
-      if (inst.popover.parentNode) inst.popover.remove();
+      tutupPopover(inst.popover, true);
       clearActiveIf(inst.popover);
       if (returnFocus && inst.trigger.isConnected && !inst.trigger.disabled) {
         inst.trigger.focus({ preventScroll: true });
@@ -1801,9 +1974,7 @@
 
     registerActive(inst.popover, inst.wrap, (returnFocus) => {
       inst.trigger.setAttribute('aria-expanded', 'false');
-      inst.popover.classList.remove('is-open');
-      inst.popover.hidden = true;
-      if (inst.popover.parentNode) inst.popover.remove();
+      tutupPopover(inst.popover, true);
       clearActiveIf(inst.popover);
       if (returnFocus && inst.trigger.isConnected && !inst.trigger.disabled) {
         inst.trigger.focus({ preventScroll: true });
@@ -2003,6 +2174,7 @@
     else if (inp.type === 'range') enhanceRangeInput(inp);
     else if (inp.type === 'color') enhanceColorInput(inp);
     else if (inp.type === 'checkbox') enhanceCheckbox(inp);
+    else if (inp.type === 'password') enhancePasswordInput(inp);
     else if (inp.type === 'search' || inp.classList.contains('table-search')) enhanceSearchInput(inp);
   }
 
@@ -2076,7 +2248,7 @@
       syncAll: (r) => syncAll(r),
       closeAll: () => closeActive(false)
     },
-    date: { enhance: enhanceDateInput },
+    date: { enhance: enhanceDateInput, format: formatDisplayDateId },
     time: { enhance: enhanceTimeInput },
     file: { enhance: enhanceFileInput },
     number: { enhance: enhanceNumberInput },
@@ -2084,6 +2256,7 @@
     range: { enhance: enhanceRangeInput, sync: syncRangeTrack },
     color: { enhance: enhanceColorInput },
     tooltip: { convertTitles, hide: hideTooltip },
-    confirm: confirmDialog
+    confirm: confirmDialog,
+    clearValidation
   };
 })();

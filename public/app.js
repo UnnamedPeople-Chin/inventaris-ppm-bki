@@ -117,6 +117,10 @@
         if (str.startsWith('data:image/')) return str;
         const safe = safeAssetHref(str);
         if (!safe) return '';
+        if (safe.startsWith('/uploads/inv_') || safe.startsWith('/uploads/masukan_')) {
+            const w = size === 's220' ? '160' : (size === 'detail' ? '1280' : '');
+            return w ? `${safe}?w=${w}` : safe;
+        }
         if (safe.startsWith('/uploads/')) return safe;
         const match = safe.match(/(?:\/d\/|[?&]id=)([-\w]{25,})/);
         if (match && /drive\.google\.com|googleusercontent\.com/i.test(safe)) {
@@ -203,16 +207,32 @@
         if (window.__ppmAppInitialized) return;
         window.__ppmAppInitialized = true;
         if (window.PPMControls) window.PPMControls.enhanceAll();
+        initDisplayPrefs();
         setupPwaSupport();
         setupSortableInventarisTable();
         setupHashNavigationAndShortcuts();
         checkSession();
         closeSidebarOnOutsideClick();
+        window.addEventListener('resize', () => updateMobileNavPill(false));
     }
 
     function setupPwaSupport() {
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/sw.js').catch(() => {});
+            const hadController = Boolean(navigator.serviceWorker.controller);
+            let swReloadPrompted = false;
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (!hadController || swReloadPrompted) return;
+                swReloadPrompted = true;
+                showToast('Versi terbaru ASET PPM BKI siap dipakai.', 'info', {
+                    title: 'Update Tersedia',
+                    duration: 9000,
+                    actionLabel: 'Muat Ulang',
+                    onAction: () => window.location.reload()
+                });
+            });
+            navigator.serviceWorker.register('/sw.js').then((reg) => {
+                if (reg && typeof reg.update === 'function') reg.update().catch(() => {});
+            }).catch(() => {});
         }
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault();
@@ -446,24 +466,33 @@
         else if (type === 'users') renderUsersTable();
     }
 
+    const _searchDebounceTimers = {};
     function updateTableState(type, key, value) {
         tableState[type][key] = value;
         if (key !== 'page') {
             tableState[type].page = 1;
         }
-        if (type === 'inventaris') {
-            if (['divisi', 'kategori', 'lokasi', 'kondisi', 'search'].includes(key) && selectedInventarisIds.size > 0) {
-                const visibleIds = new Set(getFilteredTableData('inventaris').map(i => String(i.id)));
-                for (const id of [...selectedInventarisIds]) {
-                    if (!visibleIds.has(id)) selectedInventarisIds.delete(id);
+        const applyRender = () => {
+            if (type === 'inventaris') {
+                if (['divisi', 'kategori', 'lokasi', 'kondisi', 'search'].includes(key) && selectedInventarisIds.size > 0) {
+                    const visibleIds = new Set(getFilteredTableData('inventaris').map(i => String(i.id)));
+                    for (const id of [...selectedInventarisIds]) {
+                        if (!visibleIds.has(id)) selectedInventarisIds.delete(id);
+                    }
                 }
+                updateResetFilterButton();
+                renderInventarisTable();
             }
-            updateResetFilterButton();
-            renderInventarisTable();
+            else if (type === 'laporan') renderLaporanTable();
+            else if (type === 'scanLogs') renderScanLogsTable();
+            else if (type === 'users') renderUsersTable();
+        };
+        if (key === 'search') {
+            clearTimeout(_searchDebounceTimers[type]);
+            _searchDebounceTimers[type] = setTimeout(applyRender, 300);
+            return;
         }
-        else if (type === 'laporan') renderLaporanTable();
-        else if (type === 'scanLogs') renderScanLogsTable();
-        else if (type === 'users') renderUsersTable();
+        applyRender();
     }
 
     function updateResetFilterButton() {
@@ -594,8 +623,11 @@
         const hashPage = getValidHashPage();
         if (hashPage && hashPage !== 'dashboard') {
             showPage(hashPage, { fromHash: true });
+        } else {
+            requestAnimationFrame(() => updateMobileNavPill(false));
         }
         fetchAllData();
+        maybeShowWhatsNewOnLoad();
     }
 
     async function fetchAllData(isRefresh = false) {
@@ -613,6 +645,7 @@
                 globalData.syncStatus = result.data.syncStatus || {};
                 globalData.stickerTemplate = result.data.stickerTemplate || {};
                 globalData.serverInfo = result.data.serverInfo || {};
+                updateMasukanNavBadge(Number(result.data.masukanBaruCount || 0));
                 populateInventarisFilters();
                 updateLanAccessBox();
                 updateSyncStatusUI();
@@ -678,6 +711,7 @@
             fillConfigFormFromLocal();
             updateLanAccessBox();
             updateSyncStatusUI();
+            if (isUserAdmin()) loadMasukanAdmin();
         }
     }
 
@@ -685,10 +719,12 @@
         e.preventDefault();
         const username = document.getElementById('username').value;
         const password = document.getElementById('password').value;
-        const btn = this.querySelector('button');
+        const btn = this.querySelector('button[type="submit"]') || this.querySelector('button');
         const originalBtnText = btn.innerHTML;
 
-        btn.innerHTML = '<div class="loading-spinner"></div> MEMUAT...';
+        btn.classList.remove('is-done');
+        btn.classList.add('is-busy');
+        btn.innerHTML = '<span class="btn-spin-ring" aria-hidden="true"></span><span>MEMUAT...</span>';
         btn.disabled = true;
 
         try {
@@ -696,8 +732,6 @@
                 method: 'POST',
                 body: { username, password }
             });
-            btn.innerHTML = originalBtnText;
-            btn.disabled = false;
 
             if (result && result.success) {
                 currentUser = result.user;
@@ -705,12 +739,24 @@
                     localStorage.removeItem('sessionId');
                     localStorage.removeItem('ppm_cached_user');
                 } catch (e2) {}
-                showToast('Login Berhasil! Selamat Datang.', 'success');
-                setTimeout(showApp, 150);
+                btn.classList.remove('is-busy');
+                btn.classList.add('is-done');
+                btn.innerHTML = '<svg class="btn-check-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg><span>Berhasil Masuk</span>';
+                const delayMs = document.documentElement.dataset.animasi === 'kurang' ? 120 : 520;
+                setTimeout(() => {
+                    btn.classList.remove('is-done');
+                    btn.innerHTML = originalBtnText;
+                    btn.disabled = false;
+                    showApp();
+                }, delayMs);
             } else {
+                btn.classList.remove('is-busy', 'is-done');
+                btn.innerHTML = originalBtnText;
+                btn.disabled = false;
                 showToast(result ? result.message : 'Username atau Password Salah', 'error');
             }
         } catch (error) {
+            btn.classList.remove('is-busy', 'is-done');
             btn.innerHTML = originalBtnText;
             btn.disabled = false;
             showToast('Terjadi kesalahan koneksi server', 'error');
@@ -812,6 +858,34 @@
         });
     }
 
+    const MOBILE_NAV_ORDER = ['dashboard', 'inventaris', 'scan', 'template', 'menu'];
+    let _lastActivePage = 'dashboard';
+
+    function updateMobileNavPill(animate = true) {
+        const nav = document.getElementById('mobileBottomNav');
+        const pill = document.getElementById('mobileNavPill');
+        if (!nav || !pill) return;
+        const activeBtn = nav.querySelector('.mobile-nav-item.active');
+        if (!activeBtn || getComputedStyle(nav).display === 'none') {
+            pill.classList.remove('is-visible');
+            return;
+        }
+        const navRect = nav.getBoundingClientRect();
+        const btnRect = activeBtn.getBoundingClientRect();
+        if (navRect.width <= 0 || btnRect.width <= 0) return;
+        const x = btnRect.left - navRect.left;
+        const y = btnRect.top - navRect.top;
+        const noAnim = !animate || document.documentElement.dataset.animasi === 'kurang';
+        pill.classList.toggle('is-instant', noAnim);
+        pill.style.width = `${btnRect.width}px`;
+        pill.style.height = `${btnRect.height}px`;
+        pill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        pill.classList.add('is-visible');
+        if (noAnim) {
+            requestAnimationFrame(() => pill.classList.remove('is-instant'));
+        }
+    }
+
     function showPage(page, opts) {
         if (page === 'template' && !canUserManageTemplate()) {
             showToast('Akses ditolak: Hanya Admin dan PIC yang dapat mengakses Template Stiker QR.', 'warning');
@@ -830,15 +904,22 @@
             isCameraMode = false;
         }
 
+        const prevPage = _lastActivePage;
+        _lastActivePage = page;
+
         if (!(opts && opts.fromHash) && window.location.hash !== '#' + page) {
             try { history.pushState(null, '', '#' + page); } catch (_) { window.location.hash = page; }
         }
 
-        if (window.matchMedia('(max-width: 768px)').matches) {
+        const isMobile = window.matchMedia('(max-width: 768px)').matches;
+        if (isMobile) {
             closeMobileSidebar();
         }
 
-        document.querySelectorAll('.page-content').forEach(p => p.classList.add('hidden'));
+        document.querySelectorAll('.page-content').forEach(p => {
+            p.classList.add('hidden');
+            p.classList.remove('is-slide-left', 'is-slide-right', 'is-nav-sliding');
+        });
         document.querySelectorAll('.menu-item').forEach(item => {
             const onclickVal = item.getAttribute('onclick') || '';
             const isMatch = onclickVal.includes("'" + page + "'");
@@ -853,6 +934,7 @@
             if (isActive) btn.setAttribute('aria-current', 'page');
             else btn.removeAttribute('aria-current');
         });
+        requestAnimationFrame(() => updateMobileNavPill(true));
 
         const pageMap = {
             'dashboard': 'dashboardPage',
@@ -875,10 +957,18 @@
         };
 
         const targetId = pageMap[page];
-        if (document.getElementById(targetId)) {
+        const targetEl = document.getElementById(targetId);
+        if (targetEl) {
             document.getElementById('pageTitle').textContent = titleMap[page];
             document.title = `${titleMap[page]} - ASET PPM BKI`;
-            document.getElementById(targetId).classList.remove('hidden');
+            targetEl.classList.remove('hidden');
+            if (isMobile && prevPage !== page && document.documentElement.dataset.animasi !== 'kurang') {
+                const prevIdx = MOBILE_NAV_ORDER.indexOf(prevPage);
+                const nextIdx = MOBILE_NAV_ORDER.indexOf(page);
+                const slideCls = (prevIdx >= 0 && nextIdx >= 0 && nextIdx < prevIdx) ? 'is-slide-left' : 'is-slide-right';
+                targetEl.classList.add('is-nav-sliding', slideCls);
+                setTimeout(() => targetEl.classList.remove('is-slide-left', 'is-slide-right', 'is-nav-sliding'), 270);
+            }
             if (page === 'dashboard') {
                 requestAnimationFrame(() => {
                     if (categoryChart) categoryChart.resize();
@@ -1104,6 +1194,12 @@
         const baikData = sortedKeys.length ? sortedKeys.map(k => groups[k].baik) : [0];
         const rusakData = sortedKeys.length ? sortedKeys.map(k => groups[k].rusak) : [0];
         const hilangData = sortedKeys.length ? sortedKeys.map(k => groups[k].hilang) : [0];
+        const isNarrow = window.innerWidth <= 640;
+        const shortLabel = (lbl) => {
+            const s = String(lbl || '');
+            if (!isNarrow || s.length <= 10) return s;
+            return s.replace(/^Perlengkapan\s+/i, 'Perl. ').replace(/^Media\s*&\s*/i, 'Media ').slice(0, 11).trim() + '…';
+        };
 
         if (categoryChart && categoryChart.canvas === canvas) {
             categoryChart.data.labels = nextLabels;
@@ -1112,6 +1208,9 @@
             categoryChart.data.datasets[2].data = hilangData;
             categoryChart.options.plugins.legend.labels.color = tickColor;
             categoryChart.options.scales.x.ticks.color = tickColor;
+            categoryChart.options.scales.x.ticks.callback = function(val) {
+                return shortLabel(this.getLabelForValue(val));
+            };
             categoryChart.options.scales.y.ticks.color = tickColor;
             categoryChart.options.scales.y.grid.color = gridColor;
             categoryChart.update('none');
@@ -1148,11 +1247,24 @@
                 responsive: true,
                 maintainAspectRatio: false,
                 animation: skipAnimation ? false : undefined,
+                layout: { padding: { bottom: isNarrow ? 6 : 2, left: 2, right: 4 } },
                 plugins: {
-                    legend: { position: 'top', labels: { color: tickColor, boxWidth: 12, font: { size: 11 } } }
+                    legend: { position: 'top', labels: { color: tickColor, boxWidth: 12, font: { size: 11 } } },
+                    tooltip: { callbacks: { title: (items) => (items && items[0] ? String(items[0].label || '') : '') } }
                 },
                 scales: {
-                    x: { stacked: true, grid: { display: false }, ticks: { color: tickColor, font: { size: 11 } } },
+                    x: {
+                        stacked: true,
+                        grid: { display: false },
+                        ticks: {
+                            color: tickColor,
+                            font: { size: isNarrow ? 10 : 11 },
+                            autoSkip: false,
+                            maxRotation: isNarrow ? 40 : 25,
+                            minRotation: 0,
+                            callback: function(val) { return shortLabel(this.getLabelForValue(val)); }
+                        }
+                    },
                     y: { stacked: true, beginAtZero: true, grid: { color: gridColor, borderDash: [4, 4] }, ticks: { color: tickColor, font: { size: 11 } } }
                 }
             }
@@ -1382,7 +1494,7 @@
             const actionBtn = hasFilter
                 ? '<button type="button" class="btn btn-secondary btn-sm" onclick="resetInventarisFilters()"><i class="fas fa-undo" aria-hidden="true"></i> Reset Filter</button>'
                 : '<button type="button" class="btn btn-primary btn-sm" onclick="showAddModal()"><i class="fas fa-plus" aria-hidden="true"></i> Tambah Barang</button>';
-            tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; padding: 36px 20px; color: #475569;"><div style="margin-bottom: 10px; font-weight: 600;">${emptyMsg}</div>${actionBtn}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state-box"><p>${emptyMsg}</p>${actionBtn}</div></td></tr>`;
             updateBulkActionBar();
             return;
         }
@@ -1411,8 +1523,8 @@
                 const imgUrl = resolvePreviewUrl(safeHref, 's220');
                 if (imgUrl) {
                     fotoHtml = `
-                        <a href="${escHtml(safeHref)}" target="_blank" rel="noopener noreferrer" aria-label="Buka foto ${escHtml(item.namaBarang)}" style="width: 40px; height: 40px; border-radius: 6px; overflow: hidden; border: 1px solid #e2e8f0; background: #f1f5f9; display: flex; align-items: center; justify-content: center;">
-                            <img src="${escHtml(imgUrl)}" alt="Foto ${escHtml(item.namaBarang)}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'; this.parentNode.innerHTML='<i class=\'fas fa-image\' style=\'color:#64748b;\' aria-hidden=\'true\'></i>';">
+                        <a href="${escHtml(resolvePreviewUrl(safeHref, 'detail'))}" target="_blank" rel="noopener noreferrer" aria-label="Buka foto ${escHtml(item.namaBarang)}" style="width: 40px; height: 40px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border-color); background: var(--bg-subtle); display: flex; align-items: center; justify-content: center;">
+                            <img src="${escHtml(imgUrl)}" alt="Foto ${escHtml(item.namaBarang)}" width="40" height="40" loading="lazy" style="width: 40px; height: 40px; object-fit: cover;" onerror="this.style.display='none'; this.parentNode.innerHTML='<i class=\'fas fa-image\' style=\'color:#64748b;\' aria-hidden=\'true\'></i>';">
                         </a>
                     `;
                 }
@@ -2053,7 +2165,10 @@
             const msg = hasSearch
                 ? 'Tidak ada riwayat scan yang sesuai kata kunci pencarian.'
                 : 'Belum ada riwayat scan QR. Gunakan halaman Scan QR untuk mencatat opname.';
-            tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:32px; color:#475569;">${msg}</td></tr>`;
+            const cta = hasSearch
+                ? '<button type="button" class="btn btn-secondary btn-sm" onclick="clearSubTableSearch(\'scanLogs\')"><i class="fas fa-undo" aria-hidden="true"></i> Reset Pencarian</button>'
+                : '<button type="button" class="btn btn-primary btn-sm" onclick="showPage(\'scan\')"><i class="fas fa-qrcode" aria-hidden="true"></i> Buka Scan QR</button>';
+            tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state-box"><p>${msg}</p>${cta}</div></td></tr>`;
             return;
         }
 
@@ -2089,7 +2204,10 @@
             const msg = hasSearch
                 ? 'Tidak ada log aktivitas yang sesuai pencarian.'
                 : 'Belum ada log aktivitas tercatat.';
-            tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:28px; color:#475569;">${msg}</td></tr>`;
+            const cta = hasSearch
+                ? '<button type="button" class="btn btn-secondary btn-sm" onclick="clearSubTableSearch(\'laporan\')"><i class="fas fa-undo" aria-hidden="true"></i> Reset Pencarian</button>'
+                : '';
+            tbody.innerHTML = `<tr><td colspan="4"><div class="empty-state-box"><p>${msg}</p>${cta}</div></td></tr>`;
             return;
         }
 
@@ -2117,9 +2235,9 @@
                 ? 'Tidak ada pengguna yang sesuai pencarian.'
                 : 'Belum ada pengguna terdaftar.';
             const btn = hasSearch
-                ? ''
-                : '<div style="margin-top:10px;"><button type="button" class="btn btn-primary btn-sm" onclick="showAddUserModal()"><i class="fas fa-plus" aria-hidden="true"></i> Tambah Pengguna</button></div>';
-            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 36px 20px; color:#475569;"><div>${msg}</div>${btn}</td></tr>`;
+                ? '<button type="button" class="btn btn-secondary btn-sm" onclick="clearSubTableSearch(\'users\')"><i class="fas fa-undo" aria-hidden="true"></i> Reset Pencarian</button>'
+                : '<button type="button" class="btn btn-primary btn-sm" onclick="showAddUserModal()"><i class="fas fa-plus" aria-hidden="true"></i> Tambah Pengguna</button>';
+            tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state-box"><p>${msg}</p>${btn}</div></td></tr>`;
             return;
         }
 
@@ -3111,7 +3229,7 @@
         document.getElementById('qrDisplay').innerHTML = `
             <div class="qr-sticker-card" id="singleStickerCard">
                 <div class="qr-sticker-header">${escHtml(instansi)}</div>
-                <img src="${qrSrc}" alt="QR Code ${escHtml(item.kodeBarang)}" style="width:175px; height:175px; object-fit: contain; margin-bottom: 8px;">
+                <img src="${qrSrc}" alt="QR Code ${escHtml(item.kodeBarang)}" width="175" height="175" style="width:175px; height:175px; object-fit: contain; margin-bottom: 8px;">
                 <div style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:800; font-size:13px; padding:3px 12px; border-radius:99px; margin-bottom:6px;">
                     ${escHtml(item.kodeBarang)}
                 </div>
@@ -4074,19 +4192,23 @@
         });
     }
 
+    let _tplSearchTimer = null;
     function onTplFilterChange() {
-        const filtered = getFilteredTemplateItems();
-        tplSelectedIds.clear();
-        filtered.forEach(i => tplSelectedIds.add(String(i.id)));
-        const prevSel = document.getElementById('tplPreviewItemSelect');
-        if (prevSel && filtered.length > 0) {
-            const curVal = String(prevSel.value || '');
-            if (!filtered.some(i => String(i.id) === curVal)) {
-                prevSel.value = String(filtered[0].id);
-                renderStickerPreviewStage();
+        clearTimeout(_tplSearchTimer);
+        _tplSearchTimer = setTimeout(() => {
+            const filtered = getFilteredTemplateItems();
+            tplSelectedIds.clear();
+            filtered.forEach(i => tplSelectedIds.add(String(i.id)));
+            const prevSel = document.getElementById('tplPreviewItemSelect');
+            if (prevSel && filtered.length > 0) {
+                const curVal = String(prevSel.value || '');
+                if (!filtered.some(i => String(i.id) === curVal)) {
+                    prevSel.value = String(filtered[0].id);
+                    renderStickerPreviewStage();
+                }
             }
-        }
-        renderTemplateItemPicker();
+            renderTemplateItemPicker();
+        }, 220);
     }
 
     function renderTemplateItemPicker() {
@@ -4393,10 +4515,26 @@
         return [...modalEl.querySelectorAll(selector)].filter(el => el.offsetParent !== null && !el.closest('.hidden'));
     }
 
-    function openAccessibleModal(modalId) {
+    function openAccessibleModal(modalId, originEl) {
         const modal = document.getElementById(modalId);
         if (!modal) return;
-        modalTriggerMap[modalId] = document.activeElement;
+        const trigger = originEl || document.activeElement;
+        modalTriggerMap[modalId] = trigger;
+        const content = modal.querySelector('.modal-content');
+        if (content && trigger && typeof trigger.getBoundingClientRect === 'function') {
+            const r = trigger.getBoundingClientRect();
+            if (r.width > 0 || r.height > 0) {
+                const cx = r.left + r.width / 2 - window.innerWidth / 2;
+                const cy = r.top + r.height / 2 - window.innerHeight / 2;
+                const clamp = (v, lim) => Math.max(-lim, Math.min(lim, Math.round(v)));
+                content.style.setProperty('--ox', `${clamp(cx * 0.25, 110)}px`);
+                content.style.setProperty('--oy', `${clamp(cy * 0.25, 90)}px`);
+            } else {
+                content.style.removeProperty('--ox');
+                content.style.removeProperty('--oy');
+            }
+        }
+        modal.classList.remove('is-closing');
         modal.classList.add('active');
         const app = document.getElementById('appContainer');
         if (app) app.inert = true;
@@ -4411,17 +4549,25 @@
 
     function closeAccessibleModal(modalId) {
         const modal = document.getElementById(modalId);
-        if (!modal) return;
-        modal.classList.remove('active');
-        if (!document.querySelector('.modal.active')) {
-            const app = document.getElementById('appContainer');
-            if (app) app.inert = false;
+        if (!modal || !modal.classList.contains('active')) return;
+        const finishClose = () => {
+            modal.classList.remove('active', 'is-closing');
+            if (!document.querySelector('.modal.active')) {
+                const app = document.getElementById('appContainer');
+                if (app) app.inert = false;
+            }
+            const trigger = modalTriggerMap[modalId];
+            delete modalTriggerMap[modalId];
+            if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
+                trigger.focus();
+            }
+        };
+        if (document.documentElement.dataset.animasi === 'kurang') {
+            finishClose();
+            return;
         }
-        const trigger = modalTriggerMap[modalId];
-        delete modalTriggerMap[modalId];
-        if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
-            trigger.focus();
-        }
+        modal.classList.add('is-closing');
+        setTimeout(finishClose, 155);
     }
 
     function closeModal() { closeAccessibleModal('inventarisModal'); }
@@ -4581,7 +4727,8 @@
             else localStorage.removeItem('color-scheme');
         } catch (_) {}
 
-        const prefersReduced = Boolean(_reducedMotionQuery && _reducedMotionQuery.matches);
+        const prefersReduced = Boolean(_reducedMotionQuery && _reducedMotionQuery.matches)
+            || document.documentElement.dataset.animasi === 'kurang';
         if (!prefersReduced && window.InkBleed) {
             const played = window.InkBleed.run(
                 target,
@@ -4626,3 +4773,465 @@
         initAppOnce();
     }
     window.addEventListener('load', initAppOnce);
+
+    // ==========================================
+    // 13. SETELAN TAMPILAN (GLASS, TEKS BESAR, ANIMASI)
+    // ==========================================
+    function initDisplayPrefs() {
+        const root = document.documentElement;
+        const syncSwitches = () => {
+            const isGlass = root.dataset.tampilan === 'kaca';
+            const isTeks = root.dataset.teks === 'besar';
+            const isAnimOn = root.dataset.animasi !== 'kurang';
+            document.querySelectorAll('.js-glass').forEach((el) => { el.checked = isGlass; });
+            document.querySelectorAll('.js-teks').forEach((el) => { el.checked = isTeks; });
+            document.querySelectorAll('.js-animasi').forEach((el) => { el.checked = isAnimOn; });
+        };
+        syncSwitches();
+        document.querySelectorAll('.js-glass').forEach((el) => {
+            el.addEventListener('change', () => {
+                if (el.checked) {
+                    root.dataset.tampilan = 'kaca';
+                    try { localStorage.setItem('inventaris-tampilan-kaca', '1'); } catch (_) {}
+                } else {
+                    delete root.dataset.tampilan;
+                    try { localStorage.removeItem('inventaris-tampilan-kaca'); } catch (_) {}
+                }
+                syncSwitches();
+                requestAnimationFrame(() => updateMobileNavPill(false));
+                if (window.InkBleed && window.InkBleed.invalidate) window.InkBleed.invalidate(200);
+            });
+        });
+        document.querySelectorAll('.js-teks').forEach((el) => {
+            el.addEventListener('change', () => {
+                if (el.checked) {
+                    root.dataset.teks = 'besar';
+                    try { localStorage.setItem('inventaris-teks-besar', '1'); } catch (_) {}
+                } else {
+                    delete root.dataset.teks;
+                    try { localStorage.removeItem('inventaris-teks-besar'); } catch (_) {}
+                }
+                syncSwitches();
+                requestAnimationFrame(() => updateMobileNavPill(false));
+            });
+        });
+        document.querySelectorAll('.js-animasi').forEach((el) => {
+            el.addEventListener('change', () => {
+                if (el.checked) {
+                    delete root.dataset.animasi;
+                    try { localStorage.setItem('inventaris-animasi', 'penuh'); } catch (_) {}
+                } else {
+                    root.dataset.animasi = 'kurang';
+                    try { localStorage.setItem('inventaris-animasi', 'kurang'); } catch (_) {}
+                }
+                syncSwitches();
+            });
+        });
+    }
+
+    function clearSubTableSearch(type) {
+        if (!tableState[type]) return;
+        tableState[type].search = '';
+        tableState[type].page = 1;
+        const pageMap = { laporan: '#laporanPage', scanLogs: '#laporanPage', users: '#usersPage' };
+        const scope = document.querySelector(pageMap[type] || 'body');
+        if (scope) {
+            scope.querySelectorAll('input.table-search').forEach((inp) => { inp.value = ''; });
+        }
+        if (type === 'laporan') renderLaporanTable();
+        else if (type === 'scanLogs') renderScanLogsTable();
+        else if (type === 'users') renderUsersTable();
+    }
+
+    // ==========================================
+    // 14. GANTI PASSWORD MANDIRI
+    // ==========================================
+    function openChangePasswordModal(originEl) {
+        const form = document.getElementById('changePasswordForm');
+        if (form) form.reset();
+        if (window.PPMControls && window.PPMControls.clearValidation) {
+            window.PPMControls.clearValidation(form);
+        }
+        openAccessibleModal('changePasswordModal', originEl);
+    }
+
+    function closeChangePasswordModal() {
+        closeAccessibleModal('changePasswordModal');
+    }
+
+    async function submitChangePassword() {
+        const form = document.getElementById('changePasswordForm');
+        if (form && !form.reportValidity()) return;
+        const oldPassword = document.getElementById('cpOldPassword').value;
+        const newPassword = document.getElementById('cpNewPassword').value;
+        const confirmPassword = document.getElementById('cpConfirmPassword').value;
+        if (newPassword !== confirmPassword) {
+            showToast('Konfirmasi password baru tidak sama.', 'warning');
+            return;
+        }
+        const btn = document.getElementById('btnSaveChangePassword');
+        const orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="btn-spin-ring" aria-hidden="true"></span> Menyimpan...';
+        try {
+            const res = await apiRequest('/api/auth/change-password', {
+                method: 'POST',
+                body: { oldPassword, newPassword }
+            });
+            if (res && res.success) {
+                showToast(res.message || 'Password berhasil diperbarui.', 'success');
+                closeChangePasswordModal();
+            } else {
+                showToast((res && res.message) || 'Gagal mengganti password.', 'error');
+            }
+        } catch (err) {
+            showToast('Gagal mengganti password: ' + err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        }
+    }
+
+    // ==========================================
+    // 15. MASUKAN, KRITIK, SARAN & LAPOR BUG
+    // ==========================================
+    const WA_ALFARO_PHONE = '6285691127685';
+
+    function updateMasukanNavBadge(count) {
+        const n = Number(count) || 0;
+        const badge = document.getElementById('menuConfigBadge');
+        if (badge) {
+            badge.textContent = String(n);
+            badge.classList.toggle('hidden', n <= 0);
+        }
+        const summary = document.getElementById('masukanCountSummary');
+        if (summary) summary.textContent = `${n} Baru`;
+    }
+
+    function openMasukanModal(originEl) {
+        const form = document.getElementById('masukanForm');
+        if (form) form.reset();
+        selectMasukanKategori('Bug');
+        if (window.PPMControls && window.PPMControls.clearValidation) {
+            window.PPMControls.clearValidation(form);
+        }
+        updateMasukanWaLink();
+        openAccessibleModal('masukanModal', originEl);
+    }
+
+    function closeMasukanModal() {
+        closeAccessibleModal('masukanModal');
+    }
+
+    function selectMasukanKategori(kat) {
+        const input = document.getElementById('masukanKategori');
+        if (input) input.value = kat;
+        document.querySelectorAll('#masukanCatTabs .masukan-cat-btn').forEach((btn) => {
+            const active = btn.dataset.masukanKat === kat;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-selected', String(active));
+        });
+        updateMasukanWaLink();
+    }
+
+    function getMasukanMetaTeknis() {
+        const page = _lastActivePage || 'dashboard';
+        const theme = document.documentElement.dataset.theme || 'light';
+        const glass = document.documentElement.dataset.tampilan === 'kaca' ? 'glass' : 'solid';
+        return `v15 | page=${page} | ${window.innerWidth}x${window.innerHeight} | ${theme}/${glass}`;
+    }
+
+    function updateMasukanWaLink() {
+        const link = document.getElementById('masukanWaAlfaro');
+        if (!link) return;
+        const kat = (document.getElementById('masukanKategori') && document.getElementById('masukanKategori').value) || 'Bug';
+        const pesan = ((document.getElementById('masukanPesan') && document.getElementById('masukanPesan').value) || '').trim();
+        const pengirim = (document.getElementById('masukanAnonim') && document.getElementById('masukanAnonim').checked)
+            ? 'Anonim'
+            : ((currentUser && currentUser.nama) || 'Pengguna');
+        const text = `Assalamualaikum Alfaro, [${kat}] Web Inventaris PPM BKI\nDari: ${pengirim}\nInfo: ${getMasukanMetaTeknis()}\n\n${pesan || '(Tulis kendala atau saran di sini)'}`;
+        link.href = `https://wa.me/${WA_ALFARO_PHONE}?text=${encodeURIComponent(text)}`;
+    }
+
+    const _masukanPesanEl = document.getElementById('masukanPesan');
+    if (_masukanPesanEl) _masukanPesanEl.addEventListener('input', updateMasukanWaLink);
+    const _masukanAnonEl = document.getElementById('masukanAnonim');
+    if (_masukanAnonEl) _masukanAnonEl.addEventListener('change', updateMasukanWaLink);
+
+    function fileToCompressedDataUrl(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+            reader.onload = () => {
+                const img = new Image();
+                img.onerror = () => resolve({ base64: String(reader.result || ''), mime: file.type || 'image/png' });
+                img.onload = () => {
+                    const maxDim = 1280;
+                    let w = img.naturalWidth || img.width;
+                    let h = img.naturalHeight || img.height;
+                    if (w > maxDim || h > maxDim) {
+                        const ratio = Math.min(maxDim / w, maxDim / h);
+                        w = Math.round(w * ratio);
+                        h = Math.round(h * ratio);
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const out = canvas.toDataURL('image/jpeg', 0.82);
+                    resolve({ base64: out, mime: 'image/jpeg' });
+                };
+                img.src = String(reader.result || '');
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    async function submitMasukanForm() {
+        const form = document.getElementById('masukanForm');
+        if (form && !form.reportValidity()) return;
+        const kategori = document.getElementById('masukanKategori').value || 'Bug';
+        const pesan = document.getElementById('masukanPesan').value.trim();
+        const anonim = Boolean(document.getElementById('masukanAnonim').checked);
+        const fileInp = document.getElementById('masukanFoto');
+        const btn = document.getElementById('btnSubmitMasukan');
+        const orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="btn-spin-ring" aria-hidden="true"></span> Mengirim...';
+        try {
+            let buktiBase64 = '';
+            let buktiMime = '';
+            if (fileInp && fileInp.files && fileInp.files[0]) {
+                const compressed = await fileToCompressedDataUrl(fileInp.files[0]);
+                buktiBase64 = compressed.base64;
+                buktiMime = compressed.mime;
+            }
+            const res = await apiRequest('/api/masukan', {
+                method: 'POST',
+                body: { kategori, pesan, anonim, buktiBase64, buktiMime, metaTeknis: getMasukanMetaTeknis() }
+            });
+            if (res && res.success) {
+                showToast(res.message || 'Masukan terkirim!', 'success');
+                closeMasukanModal();
+                if (isUserAdmin()) loadMasukanAdmin();
+            } else {
+                showToast((res && res.message) || 'Gagal mengirim masukan.', 'error');
+            }
+        } catch (err) {
+            showToast('Gagal mengirim masukan: ' + err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        }
+    }
+
+    async function loadMasukanAdmin() {
+        const listEl = document.getElementById('masukanAdminList');
+        if (!listEl || !isUserAdmin()) return;
+        const kat = (document.getElementById('masukanFilterKat') && document.getElementById('masukanFilterKat').value) || 'all';
+        const status = (document.getElementById('masukanFilterStatus') && document.getElementById('masukanFilterStatus').value) || 'all';
+        try {
+            const qs = new URLSearchParams({ kategori: kat, status }).toString();
+            const res = await apiRequest(`/api/masukan?${qs}`);
+            if (!res || !res.success) return;
+            updateMasukanNavBadge(res.counts ? res.counts.baru : 0);
+            const items = res.items || [];
+            if (items.length === 0) {
+                const filtered = kat !== 'all' || status !== 'all';
+                listEl.innerHTML = `<div class="empty-state-box"><p>${filtered ? 'Tidak ada masukan yang cocok dengan filter.' : 'Belum ada masukan atau laporan dari pengguna.'}</p>${filtered ? '<button type="button" class="btn btn-secondary btn-sm" onclick="resetMasukanFilter()"><i class="fas fa-undo" aria-hidden="true"></i> Tampilkan Semua</button>' : ''}</div>`;
+                return;
+            }
+            listEl.innerHTML = items.map((m) => {
+                const stCls = m.status === 'Selesai' ? 'success' : (m.status === 'Diproses' ? 'warning' : 'danger');
+                const katCls = m.kategori === 'Bug' ? 'danger' : (m.kategori === 'Kritik' ? 'warning' : 'info');
+                const fotoHtml = m.buktiFoto
+                    ? `<div><a href="${escHtml(resolvePreviewUrl(m.buktiFoto, 'detail'))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm"><i class="fas fa-image" aria-hidden="true"></i> Lihat Lampiran</a></div>`
+                    : '';
+                return `
+                    <article class="masukan-card">
+                        <div class="masukan-card-head">
+                            <div class="masukan-card-meta">
+                                <span class="badge badge-${katCls}">${escHtml(m.kategori)}</span>
+                                <span class="badge badge-${stCls}">${escHtml(m.status)}</span>
+                                <strong>${escHtml(m.pengirimNama)}</strong>
+                                <span>(${escHtml(m.pengirimRole || 'User')})</span>
+                            </div>
+                            <span class="muted-note">${escHtml(formatDateID(m.createdAt))}</span>
+                        </div>
+                        <div class="masukan-card-msg">${escHtml(m.pesan)}</div>
+                        ${fotoHtml}
+                        ${m.metaTeknis ? `<div class="masukan-card-tech">${escHtml(m.metaTeknis)}</div>` : ''}
+                        <div class="masukan-card-foot">
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="updateMasukanStatus(${m.id}, 'Diproses')">Diproses</button>
+                                <button type="button" class="btn btn-primary btn-sm" onclick="updateMasukanStatus(${m.id}, 'Selesai')">Selesai</button>
+                            </div>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="deleteMasukanItem(${m.id})"><i class="fas fa-trash" aria-hidden="true"></i> Hapus</button>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        } catch (err) {
+            listEl.innerHTML = `<div class="empty-state-box"><p>Gagal memuat daftar masukan.</p></div>`;
+        }
+    }
+
+    function resetMasukanFilter() {
+        const k = document.getElementById('masukanFilterKat');
+        const s = document.getElementById('masukanFilterStatus');
+        if (k) k.value = 'all';
+        if (s) s.value = 'all';
+        loadMasukanAdmin();
+    }
+
+    async function updateMasukanStatus(id, status) {
+        try {
+            const res = await apiRequest(`/api/masukan/${encodeURIComponent(id)}`, {
+                method: 'PATCH',
+                body: { status }
+            });
+            if (res && res.success) {
+                showToast(res.message || 'Status diperbarui.', 'success');
+                loadMasukanAdmin();
+            }
+        } catch (err) {
+            showToast('Gagal mengubah status: ' + err.message, 'error');
+        }
+    }
+
+    async function deleteMasukanItem(id) {
+        try {
+            const res = await apiRequest(`/api/masukan/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            if (res && res.success) {
+                showToast('Masukan dihapus.', 'success');
+                loadMasukanAdmin();
+            }
+        } catch (err) {
+            showToast('Gagal menghapus masukan: ' + err.message, 'error');
+        }
+    }
+
+    // ==========================================
+    // 16. WHAT'S NEW SPOTLIGHT MODAL (v15)
+    // ==========================================
+    const WHATS_NEW_KEY = 'inventaris-whatsnew-v15';
+    const WHATS_NEW_SLIDES = [
+        {
+            pill: 'Tampilan Glass & Tema',
+            title: 'Tampilan Glass, Teks Besar & Kontrol Animasi',
+            desc: 'Sekarang Web Inventaris punya 3 sakelar seragam di sidebar: Tampilan Glass (terang & gelap), Teks Besar, dan Animasi ON/OFF, sama persis seperti Web Absensi.',
+            video: '/whatsnew/glass-theme.mp4',
+            afterImg: '/whatsnew/glass-theme-after.png',
+            beforeImg: '/whatsnew/glass-theme-before.png'
+        },
+        {
+            pill: 'Navigasi HP',
+            title: 'Navbar Bawah Liquid & Transisi Halus',
+            desc: 'Kapsul aktif di bar bawah HP kini meluncur mulus mengikuti tab yang dipilih, lengkap dengan animasi geser antar halaman tanpa tabrakan.',
+            video: '/whatsnew/mobile-navbar.mp4',
+            afterImg: '/whatsnew/mobile-navbar-after.png',
+            beforeImg: '/whatsnew/mobile-navbar-before.png'
+        },
+        {
+            pill: 'Login & Kontrol UI',
+            title: 'Mata Password, Validasi Ramah & Centang Login',
+            desc: 'Semua kolom password punya tombol lihat/sembunyikan, pesan validasi Bahasa Indonesia tampil rapi, dan tombol masuk menampilkan animasi centang hijau.',
+            video: '/whatsnew/login-polish.mp4',
+            afterImg: '/whatsnew/login-polish-after.png',
+            beforeImg: '/whatsnew/login-polish-before.png'
+        },
+        {
+            pill: 'Masukan & Keamanan',
+            title: 'Lapor Bug ke Alfaro, Ganti Password & Lebih Cepat',
+            desc: 'Kirim saran atau laporan kendala langsung dari tombol Masukan (plus chat WA Alfaro), ganti password mandiri, foto barang otomatis WebP ringan, dan pencarian lebih responsif.',
+            video: '/whatsnew/masukan-ready.mp4',
+            afterImg: '/whatsnew/masukan-ready-after.png',
+            beforeImg: '/whatsnew/masukan-ready-before.png'
+        }
+    ];
+    let _wnIdx = 0;
+    let _wnViewMode = 'video';
+
+    function maybeShowWhatsNewOnLoad() {
+        try {
+            if (localStorage.getItem(WHATS_NEW_KEY) === 'seen') return;
+        } catch (_) {}
+        setTimeout(() => openWhatsNewModal(), 650);
+    }
+
+    function openWhatsNewModal(originEl) {
+        _wnIdx = 0;
+        _wnViewMode = 'video';
+        renderWhatsNewSlide();
+        openAccessibleModal('whatsNewModal', originEl);
+    }
+
+    function closeWhatsNewModal() {
+        try { localStorage.setItem(WHATS_NEW_KEY, 'seen'); } catch (_) {}
+        closeAccessibleModal('whatsNewModal');
+    }
+
+    function setWhatsNewMode(mode) {
+        _wnViewMode = mode;
+        renderWhatsNewSlide();
+    }
+
+    function stepWhatsNew(delta) {
+        const next = _wnIdx + delta;
+        if (next < 0) return;
+        if (next >= WHATS_NEW_SLIDES.length) {
+            closeWhatsNewModal();
+            return;
+        }
+        _wnIdx = next;
+        _wnViewMode = 'video';
+        renderWhatsNewSlide();
+    }
+
+    function jumpWhatsNew(idx) {
+        _wnIdx = Math.max(0, Math.min(WHATS_NEW_SLIDES.length - 1, idx));
+        _wnViewMode = 'video';
+        renderWhatsNewSlide();
+    }
+
+    function renderWhatsNewSlide() {
+        const s = WHATS_NEW_SLIDES[_wnIdx];
+        if (!s) return;
+        const pill = document.getElementById('wnPillLabel');
+        const step = document.getElementById('wnStepTxt');
+        const title = document.getElementById('wnSlideTitle');
+        const desc = document.getElementById('wnSlideDesc');
+        const stage = document.getElementById('wnMediaStage');
+        const dots = document.getElementById('wnDots');
+        const prevBtn = document.getElementById('wnBtnPrev');
+        const nextBtn = document.getElementById('wnBtnNext');
+
+        if (pill) pill.textContent = s.pill;
+        if (step) step.textContent = `${_wnIdx + 1} / ${WHATS_NEW_SLIDES.length}`;
+        if (title) title.textContent = s.title;
+        if (desc) desc.textContent = s.desc;
+        if (prevBtn) prevBtn.disabled = _wnIdx === 0;
+        if (nextBtn) nextBtn.textContent = _wnIdx === WHATS_NEW_SLIDES.length - 1 ? 'Mulai Gunakan' : 'Lanjut';
+
+        if (dots) {
+            dots.innerHTML = WHATS_NEW_SLIDES.map((_, i) =>
+                `<button type="button" class="wn-dot ${i === _wnIdx ? 'active' : ''}" aria-label="Slide ${i + 1}" onclick="jumpWhatsNew(${i})"></button>`
+            ).join('');
+        }
+        if (stage) {
+            const noAnim = document.documentElement.dataset.animasi === 'kurang';
+            const mode = (noAnim && _wnViewMode === 'video') ? 'after' : _wnViewMode;
+            const mediaHtml = mode === 'video'
+                ? `<video src="${escHtml(s.video)}" poster="${escHtml(s.afterImg)}" autoplay loop muted playsinline width="640" height="400"></video>`
+                : `<img src="${escHtml(mode === 'before' ? s.beforeImg : s.afterImg)}" alt="${escHtml(s.title)}" width="640" height="400">`;
+            stage.innerHTML = `
+                ${mediaHtml}
+                <div class="wn-ba-toggle" role="group" aria-label="Mode pratinjau">
+                    <button type="button" class="wn-ba-btn ${mode === 'video' ? 'active' : ''}" onclick="setWhatsNewMode('video')">Video</button>
+                    <button type="button" class="wn-ba-btn ${mode === 'after' ? 'active' : ''}" onclick="setWhatsNewMode('after')">Sesudah</button>
+                    <button type="button" class="wn-ba-btn ${mode === 'before' ? 'active' : ''}" onclick="setWhatsNewMode('before')">Sebelum</button>
+                </div>
+            `;
+        }
+    }
