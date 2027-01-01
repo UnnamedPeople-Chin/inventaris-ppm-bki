@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" translate="no">
 <head>
     <meta charset="UTF-8">
+    <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Sistem Inventaris QR Code - PPM BKI</title>
     <meta name="color-scheme" content="light">
@@ -19,8 +20,12 @@
                     document.documentElement.dataset.teks = 'besar';
                 }
                 var anim = localStorage.getItem('inventaris-animasi');
-                if (anim === 'kurang' || (!anim && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-                    document.documentElement.dataset.animasi = 'kurang';
+                document.documentElement.dataset.animasi = anim || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'kurang' : 'penuh');
+                var aplikasi = /[?&]apk=/.test(location.search) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+                if (aplikasi && document.documentElement.dataset.animasi === 'penuh' && !sessionStorage.getItem('inv-pembuka')) {
+                    sessionStorage.setItem('inv-pembuka', '1');
+                    document.documentElement.dataset.pembuka = 'ya';
+                    document.write('<link rel="preload" as="image" href="/icons/logo-pembuka.webp">');
                 }
             } catch (e) {}
         })();
@@ -41,6 +46,11 @@
 <body>
     <a href="#mainContent" class="skip-link">Lewati ke konten utama</a>
     <div id="initialLoader" class="initial-loader">
+        <div class="pembuka" id="pembuka" aria-hidden="true">
+            <div class="pembuka-latar"></div>
+            <div class="pembuka-nama"><b>ASET PPM BKI</b><span>PPM Bina Khoirul Insan Semarang</span></div>
+            <div class="pembuka-kotak"><div class="pembuka-logo"></div></div>
+        </div>
         <div class="initial-loader-spinner" aria-hidden="true"></div>
         <p class="initial-loader-text">Memuat Sistem...</p>
     </div>
@@ -177,15 +187,25 @@
                     <button type="button" class="topbar-tool-btn" id="btnChangePassword" onclick="openChangePasswordModal(this)" aria-label="Ganti password akun" title="Ganti password">
                         <i class="fas fa-key" aria-hidden="true"></i> <span>Password</span>
                     </button>
-                    <button type="button" class="topbar-tool-btn theme-toggle-btn" id="btnThemeToggle" onclick="toggleColorScheme(event)" title="Ganti tema terang / gelap">
-                        <span class="theme-opt-dark">
-                            <i class="fas fa-moon" aria-hidden="true"></i>
-                            <span class="sr-only">Aktifkan mode gelap</span>
-                        </span>
-                        <span class="theme-opt-light">
-                            <i class="fas fa-sun" aria-hidden="true"></i>
-                            <span class="sr-only">Aktifkan mode terang</span>
-                        </span>
+                    <button type="button" class="topbar-tool-btn theme-toggle-btn" id="btnThemeToggle" onclick="toggleColorScheme(event)" aria-label="Ganti tema terang / gelap" title="Ganti tema terang / gelap" data-icon-mode="moon">
+                        <svg class="sun-and-moon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                            <mask class="moon-mask" id="themeMoonMask" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+                                <rect x="0" y="0" width="24" height="24" fill="white" />
+                                <circle class="moon-cutout" cx="24" cy="9.5" r="4.8" fill="black" />
+                            </mask>
+                            <circle class="sun-core" cx="12" cy="12" r="5" mask="url(#themeMoonMask)" fill="currentColor" />
+                            <g class="sun-rays" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                <line x1="12" y1="1.8" x2="12" y2="4.2" />
+                                <line x1="12" y1="19.8" x2="12" y2="22.2" />
+                                <line x1="4.79" y1="4.79" x2="6.48" y2="6.48" />
+                                <line x1="17.52" y1="17.52" x2="19.21" y2="19.21" />
+                                <line x1="1.8" y1="12" x2="4.2" y2="12" />
+                                <line x1="19.8" y1="12" x2="22.2" y2="12" />
+                                <line x1="4.79" y1="19.21" x2="6.48" y2="17.52" />
+                                <line x1="17.52" y1="6.48" x2="19.21" y2="4.79" />
+                            </g>
+                        </svg>
+                        <span class="sr-only" id="themeToggleSrText">Aktifkan mode gelap</span>
                     </button>
                 </div>
             </div>
@@ -308,7 +328,7 @@
                                 </select>
                                 <span>data</span>
                             </div>
-                            <div class="right-controls">
+                            <div class="right-controls" id="inventarisFilter">
                                 <select class="table-filter" id="filterDivisi" aria-label="Filter divisi" onchange="updateTableState('inventaris', 'divisi', this.value)">
                                     <option value="all">Semua Divisi</option>
                                 </select>
@@ -1521,8 +1541,6 @@
 
 
 
-<script src="/vendor/html2canvas.min.js"></script>
-<script src="/ink-bleed.js"></script>
 <script src="/ui-controls.js"></script>
 <script src="/app.js"></script>
 </body>

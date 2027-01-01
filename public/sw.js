@@ -1,12 +1,13 @@
-const CACHE_NAME = 'aset-ppm-bki-v15';
+const CACHE_NAME = 'aset-ppm-bki-v16';
 const STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/app.css',
   '/ui-controls.css',
   '/ui-controls.js',
   '/app.js',
-  '/ink-bleed.js',
-  '/vendor/html2canvas.min.js',
+  '/icons/logo-pembuka.webp',
+  '/vendor/ink-bleed/datar.webp',
+  '/vendor/ink-bleed/tegak.webp',
   '/uploads/logo_ppm.png',
   '/uploads/logo_ppm.jpeg',
   '/uploads/depan_ppm_landscape.jpg',
@@ -40,10 +41,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname === '/' || url.pathname === '/app.css' || url.pathname === '/ui-controls.css' || url.pathname === '/ui-controls.js' || url.pathname === '/app.js' || url.pathname === '/ink-bleed.js' || req.mode === 'navigate') {
+  if (url.pathname.startsWith('/api/') || url.pathname === '/' || url.pathname === '/app.css' || url.pathname === '/ui-controls.css' || url.pathname === '/ui-controls.js' || url.pathname === '/app.js' || req.mode === 'navigate') {
     event.respondWith(
       fetch(req).then((res) => {
-        if (res && res.ok && (url.pathname === '/app.css' || url.pathname === '/ui-controls.css' || url.pathname === '/ui-controls.js' || url.pathname === '/app.js' || url.pathname === '/ink-bleed.js')) {
+        if (res && res.ok && (url.pathname === '/app.css' || url.pathname === '/ui-controls.css' || url.pathname === '/ui-controls.js' || url.pathname === '/app.js')) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
         }
@@ -52,7 +53,7 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  if (url.pathname.startsWith('/vendor/') || url.pathname.startsWith('/uploads/logo_') || url.pathname === '/manifest.webmanifest') {
+  if (url.pathname.startsWith('/vendor/') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/uploads/logo_') || url.pathname === '/manifest.webmanifest') {
     event.respondWith(
       caches.match(req).then((cached) => {
         const net = fetch(req).then((res) => {

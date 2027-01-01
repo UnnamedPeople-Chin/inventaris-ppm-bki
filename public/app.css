@@ -223,11 +223,25 @@
         outline-offset: 2px;
     }
 
+    html {
+        scrollbar-gutter: stable;
+        scroll-padding-block-start: 80px;
+    }
+
     a[href], button:not(:disabled), select:not(:disabled), summary, label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled) {
         cursor: pointer;
     }
     button, a, .menu-item, .mobile-nav-item, .stat-card-btn {
         -webkit-tap-highlight-color: transparent;
+    }
+    button, .btn, .btn-icon, .tab-btn, .menu-item, .mobile-nav-item, .topbar-tool-btn, .sidebar-toggle, .masukan-cat-btn {
+        user-select: none;
+        -webkit-user-select: none;
+    }
+    .btn:active:not(:disabled),
+    .btn-icon:active:not(:disabled),
+    .topbar-tool-btn:active:not(:disabled) {
+        transform: scale(0.96);
     }
     button:disabled, select:disabled, input:disabled {
         cursor: not-allowed;
@@ -249,7 +263,7 @@
         border: 3px solid var(--border-color);
         border-top-color: var(--primary);
         border-radius: 50%;
-        animation: spin 0.9s linear infinite;
+        animation: spin 0.8s linear infinite;
     }
     .initial-loader-text {
         margin-top: 14px;
@@ -259,39 +273,117 @@
         font-size: 14px;
     }
 
-    /* Ink-Bleed overlay canvas + CSS cross-fade fallback when WebGL2 is unavailable */
-    .ink-canvas {
-        position: fixed;
-        left: 0;
-        top: 0;
-        display: none;
-        pointer-events: none;
-        z-index: 9999;
+    /* ---------- Pembuka aplikasi (PWA standalone, 1:1 Web Absensi) ---------- */
+    .pembuka { display: none; }
+    html[data-pembuka] .initial-loader { background: none; }
+    html[data-pembuka] .initial-loader-spinner { display: none; }
+    html[data-pembuka] .initial-loader-text { position: absolute; top: calc(50% + 128px); animation: pembuka-ada 0.3s 3s both; }
+    html[data-pembuka] .pembuka { display: block; position: absolute; inset: 0; overflow: hidden; animation: pembuka-tahan 1.8s; }
+    .pembuka-latar { position: absolute; inset: 0; background: #f8fafc; }
+    :root[data-theme="dark"] .pembuka-latar { background: var(--bg-canvas); animation: pembuka-gelap 0.35s ease-out; }
+    .pembuka-kotak {
+        position: absolute;
+        left: calc(50% - 56px);
+        top: calc(50% - 56px);
+        width: 112px;
+        height: 112px;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        contain: strict;
+        border-radius: 28px;
+        background: linear-gradient(135deg, #1e3a8a, #2563eb);
+        animation: pembuka-naik 0.6s 0.1s cubic-bezier(0.2, 0, 0, 1) both;
     }
-    .ink-canvas.is-active { display: block; }
-    html.theme-fade,
-    html.theme-fade body,
-    html.theme-fade .topbar,
-    html.theme-fade .sidebar,
-    html.theme-fade .stat-card,
-    html.theme-fade .chart-section,
-    html.theme-fade .table-container {
-        transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease;
+    .pembuka-kotak::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+        transform: translateX(-110%);
+        animation: pembuka-kilau 1.9s 0.6s ease-in-out infinite;
     }
+    .pembuka-logo { width: 92px; height: 92px; background: url('/icons/logo-pembuka.webp') center / contain no-repeat; }
+    .pembuka-nama { position: absolute; left: 16px; right: 16px; top: calc(50% + 42px); text-align: center; color: var(--dark); }
+    .pembuka-nama b, .pembuka-nama span { display: block; animation: pembuka-muncul 0.5s 0.3s cubic-bezier(0.2, 0, 0, 1) both; }
+    .pembuka-nama b { font-size: 27px; font-weight: 800; letter-spacing: -0.4px; }
+    .pembuka-nama span { margin-top: 3px; font-size: 14px; font-weight: 600; color: var(--gray); animation-delay: 0.42s; }
+    @keyframes pembuka-tahan { to { visibility: visible; } }
+    @keyframes pembuka-naik { to { transform: translateY(-32px); } }
+    @keyframes pembuka-kilau { 35%, to { transform: translateX(110%); } }
+    @keyframes pembuka-muncul { from { opacity: 0; transform: translateY(12px); } }
+    @keyframes pembuka-ada { from { opacity: 0; } }
+    @keyframes pembuka-gelap { from { background: #f8fafc; } }
 
-    /* Theme toggle button states (clean SVG icons, CSS-driven without JS lag) */
-    .theme-toggle-btn svg {
-        width: 16px;
-        height: 16px;
-        display: block;
+    /* Ganti tema & toggle Glass: tema baru merembes seperti tinta dari tombolnya (bingkaiTinta di app.js, 1:1 Web Absensi) */
+    ::view-transition { pointer-events: none; }
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation: none;
+        mix-blend-mode: normal;
+    }
+    html.ganti-tema *,
+    html.ganti-tema *::before,
+    html.ganti-tema *::after { transition: none !important; }
+
+    /* Theme toggle button: kotak pas di icon + animasi morph Matahari <-> Bulan */
+    .topbar-tool-btn.theme-toggle-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        min-width: 34px;
+        min-height: 34px;
+        padding: 0;
+        gap: 0;
         flex-shrink: 0;
     }
-    .theme-toggle-btn .theme-opt-light { display: none; }
-    .theme-toggle-btn .theme-opt-dark { display: inline-flex; align-items: center; gap: 6px; }
-    :root[data-theme="dark"] .theme-toggle-btn .theme-opt-dark { display: none; }
-    :root[data-theme="dark"] .theme-toggle-btn .theme-opt-light { display: inline-flex; align-items: center; gap: 6px; }
-    :root[data-theme="light"] .theme-toggle-btn .theme-opt-dark { display: inline-flex; align-items: center; gap: 6px; }
-    :root[data-theme="light"] .theme-toggle-btn .theme-opt-light { display: none; }
+    .theme-toggle-btn .sun-and-moon {
+        width: 18px;
+        height: 18px;
+        display: block;
+        flex-shrink: 0;
+        overflow: visible;
+    }
+    .theme-toggle-btn .sun-core {
+        transform-box: fill-box;
+        transform-origin: center;
+        transition: transform 460ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .theme-toggle-btn .sun-rays {
+        transform-box: view-box;
+        transform-origin: 12px 12px;
+        transition: transform 460ms cubic-bezier(0.2, 0, 0, 1), opacity 300ms ease-out;
+    }
+    .theme-toggle-btn .moon-cutout {
+        transition: transform 460ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .theme-toggle-btn[data-icon-mode="moon"] .sun-core {
+        transform: scale(1.62);
+    }
+    .theme-toggle-btn[data-icon-mode="moon"] .sun-rays {
+        opacity: 0;
+        transform: rotate(-45deg) scale(0.45);
+    }
+    .theme-toggle-btn[data-icon-mode="moon"] .moon-cutout {
+        transform: translateX(-8.6px);
+    }
+    .theme-toggle-btn[data-icon-mode="sun"] .sun-core {
+        transform: scale(1);
+    }
+    .theme-toggle-btn[data-icon-mode="sun"] .sun-rays {
+        opacity: 1;
+        transform: rotate(0deg) scale(1);
+    }
+    .theme-toggle-btn[data-icon-mode="sun"] .moon-cutout {
+        transform: translateX(0);
+    }
+    html[data-animasi="kurang"] .theme-toggle-btn .sun-core,
+    html[data-animasi="kurang"] .theme-toggle-btn .sun-rays,
+    html[data-animasi="kurang"] .theme-toggle-btn .moon-cutout {
+        transition: opacity 150ms ease-out;
+    }
 
     /* ==================== ANIMATIONS ==================== */
     @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
@@ -1549,7 +1641,8 @@
         #btnWhatsNew,
         #btnMasukanTop { display: none !important; }
         .topbar-tool-btn { padding: 0; min-height: 38px; min-width: 38px; border-radius: 10px; justify-content: center; }
-        .topbar-tool-btn > span:not(.theme-opt-dark):not(.theme-opt-light) { display: none; }
+        .topbar-tool-btn.theme-toggle-btn { width: 38px; height: 38px; min-width: 38px; min-height: 38px; }
+        .topbar-tool-btn > span:not(.sr-only) { display: none; }
         .bulk-action-bar { padding: 10px 14px; }
 
         .mobile-bottom-nav {
@@ -1653,6 +1746,11 @@
         .table-controls { padding: 12px 14px; flex-direction: column; align-items: stretch; gap: 10px; }
         .table-controls .left-controls { width: 100%; font-size: 13px; }
         .table-controls .right-controls { width: 100%; }
+        #inventarisPage .lipat-tombol { display: flex; }
+        #inventarisPage #inventarisFilter.is-lipat > select.table-filter,
+        #inventarisPage #inventarisFilter.is-lipat > .cs-wrap:has(select.table-filter) {
+            display: none !important;
+        }
         #inventarisPage .table-controls .right-controls {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1735,14 +1833,57 @@
         html { scroll-behavior: auto; }
         .login-box, .modal.active, .toast, .toast-item { animation: none; }
         .stat-card, .btn-primary, .menu-item, .sidebar, .main-content, .stat-progress-fill { transition: none; }
+        .theme-toggle-btn .sun-core, .theme-toggle-btn .sun-rays, .theme-toggle-btn .moon-cutout { transition: opacity 150ms ease-out; }
         .stat-card:hover, .btn-primary:hover { transform: none; }
     }
 
-    /* SCROLLBAR (legacy fallback guarded by @supports not per modern-web-guidance) */
-    @supports not (scrollbar-color: auto) {
-        ::-webkit-scrollbar { width: 8px; height: 8px; }
-        ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
-        ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 10px; }
+    /* Filter Lipat Mobile (1:1 Web Absensi) */
+    .lipat-tombol {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        min-height: 42px;
+        padding: 8px 14px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-strong);
+        background: var(--bg-input);
+        color: var(--dark);
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .lipat-tombol > span {
+        flex: 1;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .lipat-tombol .fa-chevron-down {
+        transition: transform 200ms ease;
+    }
+    .lipat-tombol[aria-expanded="true"] .fa-chevron-down {
+        transform: rotate(180deg);
+    }
+
+    /* SCROLLBAR (1:1 Web Absensi: floating pill on desktop pointers, native overlay on touch) */
+    @supports not selector(::-webkit-scrollbar) {
+        :root { scrollbar-color: var(--scrollbar-thumb) transparent; }
+    }
+    @media (hover: hover) and (pointer: fine) {
+        ::-webkit-scrollbar { width: 12px; height: 12px; }
+        ::-webkit-scrollbar-button { display: none; }
+        ::-webkit-scrollbar-track,
+        ::-webkit-scrollbar-corner { background: transparent; }
+        ::-webkit-scrollbar-thumb {
+            min-height: 40px;
+            border: 3px solid transparent;
+            border-radius: 999px;
+            background: var(--scrollbar-thumb) padding-box;
+        }
+        ::-webkit-scrollbar-thumb:hover { background-color: var(--text-muted); }
     }
 
     /* ==================== MOBILE PAGE SLIDE & CARD STAGGER ==================== */
@@ -1863,6 +2004,20 @@
         backdrop-filter: blur(22px) saturate(170%);
     }
     :root[data-tampilan="kaca"] .table-responsive thead th { background: var(--kaca-kepala); }
+    :root[data-tampilan="kaca"] .table-controls,
+    :root[data-tampilan="kaca"] .pagination-bar,
+    :root[data-tampilan="kaca"] .modal-header,
+    :root[data-tampilan="kaca"] .modal-footer,
+    :root[data-tampilan="kaca"] .opname-summary-bar {
+        background: transparent;
+    }
+    :root[data-tampilan="kaca"] .sync-card {
+        background: var(--bg-subtle);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+    :root[data-tampilan="kaca"][data-theme="dark"] .sync-card {
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
     :root[data-tampilan="kaca"] .sidebar {
         background: linear-gradient(180deg, rgba(30, 58, 138, 0.9), rgba(23, 37, 84, 0.93));
         box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.16);

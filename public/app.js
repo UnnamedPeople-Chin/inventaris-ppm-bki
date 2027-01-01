@@ -208,12 +208,14 @@
         window.__ppmAppInitialized = true;
         if (window.PPMControls) window.PPMControls.enhanceAll();
         initDisplayPrefs();
+        pasangLipatFilterInventaris();
         setupPwaSupport();
         setupSortableInventarisTable();
         setupHashNavigationAndShortcuts();
         checkSession();
         closeSidebarOnOutsideClick();
         window.addEventListener('resize', () => updateMobileNavPill(false));
+        setTimeout(siapkanTinta, 600);
     }
 
     function setupPwaSupport() {
@@ -481,6 +483,7 @@
                     }
                 }
                 updateResetFilterButton();
+                tulisRingkasFilterInventaris();
                 renderInventarisTable();
             }
             else if (type === 'laporan') renderLaporanTable();
@@ -521,6 +524,7 @@
         document.getElementById('filterKondisi').value = 'all';
         document.getElementById('searchInventaris').value = '';
         updateResetFilterButton();
+        tulisRingkasFilterInventaris();
         renderInventarisTable();
     }
 
@@ -585,17 +589,59 @@
         }
     }
 
+    function sembunyikanMemuat() {
+        const loader = document.getElementById('initialLoader');
+        if (!loader) return;
+        if (!document.documentElement.dataset.pembuka) loader.style.display = 'none';
+        else setTimeout(tutupPembuka, 2200);
+    }
+
+    let _menutupPembuka = false;
+    async function tutupPembuka() {
+        const root = document.documentElement;
+        if (!root.dataset.pembuka || _menutupPembuka) return;
+        _menutupPembuka = true;
+        const loader = document.getElementById('initialLoader');
+        const lapisan = document.getElementById('pembuka');
+        if (!loader || !lapisan) { delete root.dataset.pembuka; if (loader) loader.style.display = 'none'; return; }
+        const kotak = lapisan.querySelector('.pembuka-kotak');
+        const jalan = (el, bingkai, duration, delay = 0, easing = 'ease-out') => el.animate(bingkai, { duration, delay, easing, fill: 'both' }).finished;
+        const tunggu = (ms) => new Promise((ok) => setTimeout(ok, ms));
+        try {
+            if (document.hidden) return;
+            const pembukaan = lapisan.getAnimations({ subtree: true }).filter((a) => a.effect.getTiming().iterations === 1);
+            await Promise.race([Promise.all(pembukaan.map((a) => a.finished)), tunggu(2400)]);
+            const dari = kotak.getBoundingClientRect();
+            const tujuan = [...document.querySelectorAll('.login-box, #appContainer .stat-card, #appContainer .table-container')].find((el) => el.getClientRects().length);
+            const ke = tujuan ? tujuan.getBoundingClientRect() : { left: dari.left - 10, top: dari.top - 10, width: dari.width + 20, height: dari.height + 20 };
+            const ukuran = (r, radius) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${Math.min(r.height, window.innerHeight - r.top)}px`, borderRadius: radius });
+            loader.style.pointerEvents = 'none';
+            kotak.style.animation = 'none';
+            await Promise.race([tunggu(2000), Promise.all([
+                jalan(lapisan.querySelector('.pembuka-nama'), { opacity: [1, 0] }, 200),
+                jalan(kotak.firstElementChild, { opacity: [1, 0] }, 280),
+                jalan(kotak, [ukuran(dari, '28px'), ukuran(ke, tujuan ? getComputedStyle(tujuan).borderRadius : '20px')], 620, 0, 'cubic-bezier(0.3, 0, 0.1, 1)'),
+                jalan(lapisan.querySelector('.pembuka-latar'), { opacity: [1, 0] }, 340, 300)
+            ]).then(() => jalan(kotak, { opacity: [1, 0] }, 240))]);
+        } finally {
+            delete root.dataset.pembuka;
+            loader.style.display = 'none';
+        }
+    }
+
     function showLogin() {
         closeMobileSidebar();
-        document.getElementById('initialLoader').style.display = 'none';
+        sembunyikanMemuat();
         document.getElementById('loginPage').style.display = 'flex';
         document.getElementById('appContainer').classList.remove('active');
+        tutupPembuka();
     }
 
     function showApp() {
-        document.getElementById('initialLoader').style.display = 'none';
+        sembunyikanMemuat();
         document.getElementById('loginPage').style.display = 'none';
         document.getElementById('appContainer').classList.add('active');
+        tutupPembuka();
 
         if (currentUser) {
             const initial = currentUser.nama ? currentUser.nama.charAt(0).toUpperCase() : 'U';
@@ -662,9 +708,6 @@
                 }
 
                 if (isRefresh) showToast('Data berhasil diperbarui', 'success');
-                if (window.InkBleed && window.InkBleed.invalidate) {
-                    window.InkBleed.invalidate(350);
-                }
             } else {
                 showToast((result && result.message) || 'Gagal memuat data sistem', 'error');
             }
@@ -980,9 +1023,6 @@
         if (page === 'scan') resetScanPage();
         renderCurrentPageContent(page);
         refreshPageData(page);
-        if (window.InkBleed && window.InkBleed.invalidate) {
-            window.InkBleed.invalidate(300);
-        }
     }
 
     async function refreshPageData(page) {
@@ -4661,12 +4701,62 @@
     });
 
     // ==========================================
-    // COLOR SCHEME TOGGLE + WEBGL2 INK-BLEED TRANSITION
+    // COLOR SCHEME & GLASS TOGGLE + VIEW TRANSITIONS INK-BLEED (1:1 WEB ABSENSI)
     // ==========================================
-    const _reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-    let _themeFadeTimer = 0;
+    const gerakDikurangi = () => document.documentElement.dataset.animasi === 'kurang';
 
-    // Light is the default theme. Dark only applies after the user picks it.
+    // Efek tinta ganti tema & toggle glass: 60 bingkai rekaman shader ink-bleed (codemure, MIT) dipakai sebagai topeng.
+    const TINTA = {
+        tegak: { src: '/vendor/ink-bleed/tegak.webp', kolom: 10, baris: 6, lebar: 450, tinggi: 960, x: 392, y: 75 },
+        datar: { src: '/vendor/ink-bleed/datar.webp', kolom: 6, baris: 10, lebar: 1640, tinggi: 940, x: 1560, y: 75 }
+    };
+
+    function siapkanTinta() {
+        if (gerakDikurangi() || !document.startViewTransition || !CSS.supports('mask-image', 'none')) return null;
+        const t = window.innerWidth > window.innerHeight ? TINTA.datar : TINTA.tegak;
+        if (!t.muat) {
+            t.muat = fetch(t.src).then((res) => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.blob();
+            }).then(async (blob) => {
+                const url = URL.createObjectURL(blob);
+                t.gambar = new Image();
+                t.gambar.crossOrigin = 'anonymous';
+                t.gambar.src = url;
+                await t.gambar.decode();
+                t.url = url;
+            }).catch(() => { t.muat = null; });
+        }
+        return t.url ? t : null;
+    }
+
+    window.__tintaSiap = () => Boolean((window.innerWidth > window.innerHeight ? TINTA.datar : TINTA.tegak).url);
+
+    function bingkaiTinta(t, tombol) {
+        const tinggi = Math.max(window.innerHeight, parseFloat(getComputedStyle(document.documentElement, '::view-transition').height) || 0);
+        const bilah = tinggi - window.innerHeight;
+        const x = tombol.left + tombol.width / 2;
+        const y = tombol.top + tombol.height / 2 + (bilah <= 80 ? bilah : 0);
+        const skala = 1.02 * Math.max(x / t.x, (window.innerWidth - x) / (t.lebar - t.x), y / t.y, (tinggi - y) / (t.tinggi - t.y));
+        const w = t.lebar * skala;
+        const h = t.tinggi * skala;
+        const n = t.kolom * t.baris;
+        return Array.from({ length: n + 1 }, (_, i) => {
+            const k = Math.min(i, n - 1);
+            return {
+                offset: i / n,
+                easing: 'step-end',
+                maskImage: `url("${t.url}")`,
+                maskRepeat: 'no-repeat',
+                maskSize: `${w * t.kolom}px ${h * t.baris}px`,
+                maskPosition: `${x - t.x * skala - (k % t.kolom) * w}px ${y - t.y * skala - Math.floor(k / t.kolom) * h}px`
+            };
+        });
+    }
+
+    let _temaTujuan = null;
+    let _temaTransisi = null;
+
     function getSystemColorScheme() {
         return 'light';
     }
@@ -4680,85 +4770,124 @@
         }
     }
 
-    function applyColorSchemeState(scheme) {
-        const root = document.documentElement;
-        const meta = document.querySelector('meta[name="color-scheme"]');
-        if (scheme === 'light' || scheme === 'dark') {
-            root.dataset.theme = scheme;
-            if (meta) meta.content = scheme;
-        } else {
-            root.dataset.theme = 'light';
-            if (meta) meta.content = 'light';
-        }
-        const effective = scheme || getSystemColorScheme();
-        const btn = document.getElementById('btnThemeToggle');
-        if (btn) btn.setAttribute('aria-pressed', String(effective === 'dark'));
-    }
-
     function refreshThemeCharts() {
         if (typeof updateChartFromFilter === 'function' && (categoryChart || inventoryChart)) {
-            requestAnimationFrame(() => {
-                try { updateChartFromFilter(true); } catch (_) {}
-            });
+            try { updateChartFromFilter(true); } catch (_) {}
         }
     }
 
-    function getInkOrigin(event) {
-        if (event && event.detail > 0 && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
-            return { x: event.clientX, y: event.clientY };
-        }
+    function gantiSerentak(ubah) {
+        const root = document.documentElement;
+        root.classList.add('ganti-tema');
+        ubah(root);
+        refreshThemeCharts();
+        void root.offsetWidth;
+        root.classList.remove('ganti-tema');
+    }
+
+    function syncThemeToggleIcon(effective) {
         const btn = document.getElementById('btnThemeToggle');
-        if (btn) {
-            const r = btn.getBoundingClientRect();
-            if (r.width > 0 && r.height > 0) {
-                return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-            }
-        }
-        return { x: window.innerWidth - 36, y: 28 };
+        if (!btn) return;
+        const isDark = effective === 'dark';
+        btn.dataset.iconMode = isDark ? 'sun' : 'moon';
+        btn.setAttribute('aria-pressed', String(isDark));
+        const sr = document.getElementById('themeToggleSrText');
+        if (sr) sr.textContent = isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap';
     }
 
-    function toggleColorScheme(event) {
-        const currentRendered = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    function applyColorSchemeState(scheme, opts) {
+        const effective = (scheme === 'light' || scheme === 'dark') ? scheme : getSystemColorScheme();
+        const deferIcon = Boolean(opts && opts.deferIcon);
+        gantiSerentak((root) => {
+            root.dataset.theme = effective;
+            const meta = document.querySelector('meta[name="color-scheme"]');
+            if (meta) meta.content = effective;
+            if (!deferIcon) syncThemeToggleIcon(effective);
+        });
+    }
+
+    function applyKacaState(aktif) {
+        gantiSerentak((root) => {
+            if (aktif) root.dataset.tampilan = 'kaca';
+            else delete root.dataset.tampilan;
+            document.querySelectorAll('.js-glass').forEach((s) => { s.checked = aktif; });
+        });
+        try {
+            if (aktif) localStorage.setItem('inventaris-tampilan-kaca', '1');
+            else localStorage.removeItem('inventaris-tampilan-kaca');
+        } catch (_) {}
+        requestAnimationFrame(() => updateMobileNavPill(false));
+    }
+
+    // Tinta merembes dari tombol tema (dipakai untuk ganti tema Dark/Light maupun toggle Tampilan Glass, persis Web Absensi)
+    function gantiDenganTinta(ubah, saatSiap) {
+        const root = document.documentElement;
+        if (_temaTransisi) _temaTransisi.skipTransition();
+        let siapDipanggil = false;
+        const panggilSiap = () => {
+            if (siapDipanggil || typeof saatSiap !== 'function') return;
+            siapDipanggil = true;
+            saatSiap();
+        };
+        const tinta = siapkanTinta();
+        if (!tinta) {
+            ubah();
+            requestAnimationFrame(panggilSiap);
+            return;
+        }
+        const btnEl = document.getElementById('btnThemeToggle');
+        const tombol = (btnEl && btnEl.getClientRects().length)
+            ? btnEl.getBoundingClientRect()
+            : { left: window.innerWidth - 46, top: 12, width: 34, height: 34 };
+        const transisi = document.startViewTransition(ubah);
+        _temaTransisi = transisi;
+        transisi.ready.then(() => {
+            root.animate(bingkaiTinta(tinta, tombol), { duration: 1400, pseudoElement: '::view-transition-new(root)' });
+            requestAnimationFrame(panggilSiap);
+        }).catch(() => {
+            panggilSiap();
+        });
+        transisi.finished.finally(() => {
+            panggilSiap();
+            if (_temaTransisi === transisi) _temaTransisi = null;
+        }).catch(() => {});
+    }
+
+    function toggleColorScheme() {
+        const currentRendered = (_temaTujuan || document.documentElement.dataset.theme) === 'dark' ? 'dark' : 'light';
         const target = currentRendered === 'dark' ? 'light' : 'dark';
+        _temaTujuan = target;
         const sys = getSystemColorScheme();
         const nextStored = target !== sys ? target : null;
         try {
             if (nextStored) localStorage.setItem('color-scheme', nextStored);
             else localStorage.removeItem('color-scheme');
         } catch (_) {}
-
-        const prefersReduced = Boolean(_reducedMotionQuery && _reducedMotionQuery.matches)
-            || document.documentElement.dataset.animasi === 'kurang';
-        if (!prefersReduced && window.InkBleed) {
-            const played = window.InkBleed.run(
-                target,
-                getInkOrigin(event),
-                () => {
-                    applyColorSchemeState(nextStored);
-                    refreshThemeCharts();
-                }
-            );
-            if (played) return;
-        }
-
-        // Plain CSS cross-fade fallback when WebGL2 is unavailable or reduced motion is on.
-        if (!prefersReduced) {
-            const root = document.documentElement;
-            root.classList.add('theme-fade');
-            clearTimeout(_themeFadeTimer);
-            _themeFadeTimer = setTimeout(() => root.classList.remove('theme-fade'), 450);
-        }
-        applyColorSchemeState(nextStored);
-        refreshThemeCharts();
+        gantiDenganTinta(
+            () => applyColorSchemeState(nextStored, { deferIcon: true }),
+            () => syncThemeToggleIcon(target)
+        );
     }
+
+    // Selama transisi tinta berjalan, ketukan ke <html> langsung menyelesaikan transisi lalu meneruskan kliknya
+    document.addEventListener('click', async (e) => {
+        if (!_temaTransisi || e.target !== document.documentElement) return;
+        const transisi = _temaTransisi;
+        transisi.skipTransition();
+        await transisi.finished.catch(() => {});
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        if (!el) return;
+        if (el.matches('input, textarea')) el.focus();
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, detail: 1, clientX: e.clientX, clientY: e.clientY }));
+    }, true);
 
     // Sync initial ARIA pressed state on script load
     applyColorSchemeState(getStoredColorScheme());
 
     window.addEventListener('storage', function(event) {
         if (event.key === 'color-scheme') {
+            _temaTujuan = null;
             applyColorSchemeState(getStoredColorScheme());
-            refreshThemeCharts();
         }
     });
 
@@ -4775,14 +4904,14 @@
     window.addEventListener('load', initAppOnce);
 
     // ==========================================
-    // 13. SETELAN TAMPILAN (GLASS, TEKS BESAR, ANIMASI)
+    // 13. SETELAN TAMPILAN (GLASS, TEKS BESAR, ANIMASI) & FILTER LIPAT HP
     // ==========================================
     function initDisplayPrefs() {
         const root = document.documentElement;
         const syncSwitches = () => {
             const isGlass = root.dataset.tampilan === 'kaca';
             const isTeks = root.dataset.teks === 'besar';
-            const isAnimOn = root.dataset.animasi !== 'kurang';
+            const isAnimOn = !gerakDikurangi();
             document.querySelectorAll('.js-glass').forEach((el) => { el.checked = isGlass; });
             document.querySelectorAll('.js-teks').forEach((el) => { el.checked = isTeks; });
             document.querySelectorAll('.js-animasi').forEach((el) => { el.checked = isAnimOn; });
@@ -4790,16 +4919,8 @@
         syncSwitches();
         document.querySelectorAll('.js-glass').forEach((el) => {
             el.addEventListener('change', () => {
-                if (el.checked) {
-                    root.dataset.tampilan = 'kaca';
-                    try { localStorage.setItem('inventaris-tampilan-kaca', '1'); } catch (_) {}
-                } else {
-                    delete root.dataset.tampilan;
-                    try { localStorage.removeItem('inventaris-tampilan-kaca'); } catch (_) {}
-                }
-                syncSwitches();
-                requestAnimationFrame(() => updateMobileNavPill(false));
-                if (window.InkBleed && window.InkBleed.invalidate) window.InkBleed.invalidate(200);
+                const aktif = el.checked;
+                gantiDenganTinta(() => applyKacaState(aktif));
             });
         });
         document.querySelectorAll('.js-teks').forEach((el) => {
@@ -4813,20 +4934,52 @@
                 }
                 syncSwitches();
                 requestAnimationFrame(() => updateMobileNavPill(false));
+                refreshThemeCharts();
             });
         });
         document.querySelectorAll('.js-animasi').forEach((el) => {
             el.addEventListener('change', () => {
-                if (el.checked) {
-                    delete root.dataset.animasi;
-                    try { localStorage.setItem('inventaris-animasi', 'penuh'); } catch (_) {}
-                } else {
-                    root.dataset.animasi = 'kurang';
-                    try { localStorage.setItem('inventaris-animasi', 'kurang'); } catch (_) {}
-                }
+                const pilihan = el.checked ? 'penuh' : 'kurang';
+                root.dataset.animasi = pilihan;
+                try { localStorage.setItem('inventaris-animasi', pilihan); } catch (_) {}
                 syncSwitches();
+                siapkanTinta();
             });
         });
+    }
+
+    function pasangLipatFilterInventaris() {
+        const bar = document.getElementById('inventarisFilter');
+        if (!bar || bar.dataset.lipatReady) return;
+        bar.dataset.lipatReady = '1';
+        bar.classList.add('is-lipat');
+        const tombol = document.createElement('button');
+        tombol.type = 'button';
+        tombol.className = 'lipat-tombol';
+        tombol.setAttribute('aria-controls', 'inventarisFilter');
+        tombol.setAttribute('aria-expanded', 'false');
+        tombol.innerHTML = '<i class="fas fa-sliders-h" aria-hidden="true"></i> <span>Filter</span> <i class="fas fa-chevron-down" aria-hidden="true"></i>';
+        tombol.addEventListener('click', () => {
+            const terbuka = !bar.classList.toggle('is-lipat');
+            tombol.setAttribute('aria-expanded', String(terbuka));
+        });
+        bar.before(tombol);
+        tulisRingkasFilterInventaris();
+    }
+
+    function tulisRingkasFilterInventaris() {
+        const bar = document.getElementById('inventarisFilter');
+        if (!bar) return;
+        const tombol = bar.previousElementSibling;
+        if (!tombol || !tombol.classList.contains('lipat-tombol')) return;
+        const s = tableState.inventaris;
+        const bagian = [];
+        if (s.divisi && s.divisi !== 'all') bagian.push(s.divisi);
+        if (s.kategori && s.kategori !== 'all') bagian.push(s.kategori);
+        if (s.kondisi && s.kondisi !== 'all') bagian.push(s.kondisi);
+        if (s.lokasi && s.lokasi !== 'all') bagian.push(s.lokasi);
+        const label = tombol.querySelector('span');
+        if (label) label.textContent = bagian.length ? `Filter: ${bagian.join(' • ')}` : 'Filter';
     }
 
     function clearSubTableSearch(type) {
